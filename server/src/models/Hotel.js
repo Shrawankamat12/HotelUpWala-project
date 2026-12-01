@@ -1,0 +1,179 @@
+import mongoose from "mongoose";
+import { HOTEL_STATUS, PROPERTY_TYPES } from "../constants/index.js";
+
+const imageSchema = new mongoose.Schema({
+  url: { type: String, required: true },
+  publicId: String,
+  storage: {
+    type: String,
+    enum: ["cloudinary", "local", "external"],
+    default: "cloudinary",
+  },
+  alt: String,
+  isPrimary: { type: Boolean, default: false },
+  order: { type: Number, default: 0 },
+});
+const ruleSchema = new mongoose.Schema(
+  {
+    hoursBeforeCheckIn: { type: Number, required: true, min: 0 }, 
+    refundPercent: { type: Number, required: true, min: 0, max: 100 }, 
+  },
+  { _id: false },
+);
+export const cancellationPolicySchema = new mongoose.Schema(
+  {
+    type: {
+      type: String,
+      enum: ["free", "moderate", "strict", "non_refundable", "custom"],
+      default: "free",
+    },
+    rules: { type: [ruleSchema], default: undefined },
+    description: String,
+  },
+  { _id: false },
+);
+
+const hotelSchema = new mongoose.Schema(
+  {
+    vendorId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Vendor",
+      required: true,
+      index: true,
+    },
+    hotelName: {
+      type: String,
+      required: true,
+      trim: true,
+      minlength: 2,
+      maxlength: 150,
+    },
+    slug: { type: String, required: true, unique: true, lowercase: true },
+    description: { type: String, maxlength: 5000 },
+    highlights: [String],
+    category: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Category",
+      required: true,
+    },
+    propertyType: { type: String, enum: PROPERTY_TYPES, default: "Hotel" },
+    address: {
+      line1: { type: String, required: true, trim: true },
+      line2: String,
+      locality: String,
+    },
+    city: { type: String, required: true, trim: true },
+    cityKey: { type: String, required: true, lowercase: true, index: true },
+    state: { type: String, required: true, trim: true },
+    country: { type: String, default: "India" },
+    postalCode: { type: String, trim: true },
+    latitude: { type: Number, min: -90, max: 90 },
+    longitude: { type: Number, min: -180, max: 180 },
+    location: {
+      type: { type: String, enum: ["Point"] },
+      coordinates: { type: [Number], default: undefined },
+    },
+    starRating: { type: Number, min: 1, max: 5, required: true },
+    images: { type: [imageSchema], default: [] },
+    amenities: [{ type: mongoose.Schema.Types.ObjectId, ref: "Amenity" }],
+    facilities: [String], // free-text extras ("24x7 front desk", "Airport assistance")
+    checkInTime: {
+      type: String,
+      default: "14:00",
+      match: /^([01]\d|2[0-3]):[0-5]\d$/,
+    },
+    checkOutTime: {
+      type: String,
+      default: "11:00",
+      match: /^([01]\d|2[0-3]):[0-5]\d$/,
+    },
+    policies: {
+      idRequired: { type: Boolean, default: true },
+      petsAllowed: { type: Boolean, default: false },
+      smokingAllowed: { type: Boolean, default: false },
+      childPolicy: String,
+      extraBedPolicy: String,
+      other: [String],
+    },
+    cancellationPolicy: {
+      type: cancellationPolicySchema,
+      default: () => ({ type: "free" }),
+    },
+    contact: { phone: String, email: String, website: String }, 
+    instantBooking: { type: Boolean, default: true }, 
+    coupleFriendly: { type: Boolean, default: false },
+    approvalStatus: {
+      type: String,
+      enum: Object.values(HOTEL_STATUS),
+      default: HOTEL_STATUS.DRAFT,
+      index: true,
+    },
+    rejectionReason: String,
+    suspensionReason: String,
+    submittedAt: Date,
+    approvedAt: Date,
+    approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    reviewFlag: { type: Boolean, default: false }, 
+    featured: { type: Boolean, default: false },
+    isActive: { type: Boolean, default: true }, 
+    vendorActive: { type: Boolean, default: false },
+    deletedAt: Date,
+    startingPrice: { type: Number, default: 0 }, // denormalised min active-room base price (search without dates)
+    averageRating: { type: Number, default: 0, min: 0, max: 10 }, // guest rating on a 0-10 scale (as on the static site)
+    totalReviews: { type: Number, default: 0 },
+    ratingBase: {
+      rating: { type: Number, default: 0 },
+      count: { type: Number, default: 0 },
+    }, // imported historic rating (0-10) blended with on-platform reviews
+    seed: { type: Boolean, default: false }, // demo data marker
+  },
+  { timestamps: true },
+);
+
+hotelSchema.index({
+  approvalStatus: 1,
+  isActive: 1,
+  vendorActive: 1,
+  cityKey: 1,
+  startingPrice: 1,
+});
+hotelSchema.index({
+  approvalStatus: 1,
+  isActive: 1,
+  vendorActive: 1,
+  featured: -1,
+  averageRating: -1,
+});
+hotelSchema.index({
+  approvalStatus: 1,
+  isActive: 1,
+  vendorActive: 1,
+  hotelName: 1,
+});
+hotelSchema.index({ category: 1 });
+hotelSchema.index({ location: "2dsphere" }, { sparse: true });
+hotelSchema.index({ vendorId: 1, approvalStatus: 1 });
+
+hotelSchema.pre("validate", async function syncDerived() {
+  if (this.city) this.cityKey = this.city.trim().toLowerCase();
+  if (typeof this.latitude === "number" && typeof this.longitude === "number") {
+    this.location = {
+      type: "Point",
+      coordinates: [this.longitude, this.latitude],
+    };
+  }
+});
+
+hotelSchema.statics.publicFilter = () => ({
+  approvalStatus: HOTEL_STATUS.APPROVED,
+  isActive: true,
+  vendorActive: true,
+  deletedAt: null,
+});
+hotelSchema.set("toJSON", {
+  transform: (_d, r) => {
+    delete r.__v;
+    return r;
+  },
+});
+export default mongoose.model("Hotel", hotelSchema);

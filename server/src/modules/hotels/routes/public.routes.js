@@ -1,0 +1,25 @@
+import { Router } from 'express';
+import { validate } from '../../../middlewares/validate.js';
+import { publicFormLimiter } from '../../../middlewares/rateLimit.js';
+import * as c from '../controllers/public.controller.js';
+import * as hv from '../validators/hotel.validator.js';
+import * as pv from '../validators/public.validator.js';
+import * as iv from '../../inventory/validators/inventory.validator.js';
+
+const r = Router();
+r.get('/hotels', validate({ query: hv.searchQuery }), c.search);
+r.get('/hotels/:idOrSlug', validate({ params: hv.hotelParam, query: hv.detailQuery }), c.details);
+r.get('/hotels/:idOrSlug/reviews', validate({ params: hv.hotelParam, query: pv.reviewsQuery }), c.hotelReviews);
+r.get('/hotels/:idOrSlug/rooms/:roomId/availability', validate({ params: iv.hotelRoomParams, query: iv.availabilityQuery }), c.roomAvailability);
+r.get('/hotels/:idOrSlug/rooms/:roomId/calendar', validate({ params: iv.hotelRoomParams, query: iv.monthQuery }), c.roomMonth);
+r.get('/public/home', c.home);
+r.get('/public/cities', c.cities);
+r.get('/public/categories', c.categories);
+r.get('/public/amenities', c.amenities);
+r.get('/public/offers', c.offers);
+r.get('/public/faqs', c.faqs);
+r.get('/public/banners', validate({ query: pv.bannerQuery }), c.banners);
+r.get('/public/cms/:slug', validate({ params: pv.slugParam }), c.cms);
+r.post('/contact', publicFormLimiter, validate({ body: pv.contactBody }), c.contact);
+r.post('/public/newsletter', publicFormLimiter, validate({ body: pv.newsletterBody }), c.newsletter);
+export default r;

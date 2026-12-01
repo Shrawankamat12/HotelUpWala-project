@@ -1,0 +1,118 @@
+import { asyncHandler } from '../../../utils/asyncHandler.js';
+import { ok, paginated } from '../../../utils/response.js';
+import ApiError from '../../../utils/ApiError.js';
+import { Vendor, Hotel, User, Booking } from '../../../models/index.js';
+import { escapeRegex } from '../../../utils/slug.js';
+import { decrypt, maskTail } from '../../../utils/crypto.js';
+import { privateAccess } from '../../../services/storageService.js';
+import { notify } from '../../notifications/services/notification.service.js';
+import { audit } from '../../audit/services/audit.service.js';
+import { decisionEmail } from '../../../templates/email.js';
+import { VENDOR_STATUS, KYC_STATUS } from '../../../constants/index.js';
+
+const summary = (v) => ({ id: v._id, businessName: v.businessName, ownerName: v.ownerName, businessEmail: v.businessEmail, businessMobile: v.businessMobile, city: v.businessAddress?.city,
+  approvalStatus: v.approvalStatus, kycStatus: v.kycStatus, kycSubmittedAt: v.kycSubmittedAt, commission: v.commission, createdAt: v.createdAt });
+
+export const list = asyncHandler(async (req, res) => {
+  const { page, limit, q, status, kycStatus } = req.valid.query;
+  const filter = { ...(status && { approvalStatus: status }), ...(kycStatus && { kycStatus }) };
+  if (q) { const rx = { $regex: escapeRegex(q), $options: 'i' }; filter.$or = [{ businessName: rx }, { ownerName: rx }, { businessEmail: rx }, { businessMobile: rx }]; }
+  const [items, total] = await Promise.all([Vendor.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), Vendor.countDocuments(filter)]);
+  paginated(res, items.map(summary), { page, limit, total });
+});
+
+export const detail = asyncHandler(async (req, res) => {
+  const v = await Vendor.findById(req.valid.params.id);
+  if (!v) throw ApiError.notFound('Vendor not found');
+  const [user, hotels, bookings] = await Promise.all([User.findById(v.userId).select('name email mobile status emailVerified mobileVerified lastLogin'), Hotel.countDocuments({ vendorId: v._id, deletedAt: null }), Booking.countDocuments({ vendorId: v._id })]);
+  const o = v.toJSON();
+  o.pan = o.pan ? { nameOnPan: o.pan.nameOnPan, panLast4: o.pan.last4 } : undefined;
+  o.bank = o.bank ? { accountHolderName: o.bank.accountHolderName, accountNumberMasked: o.bank.accountLast4 ? `••••${o.bank.accountLast4}` : undefined, bankName: o.bank.bankName, branch: o.bank.branch } : undefined;
+  ok(res, { vendor: o, owner: user, stats: { hotels, bookings } });
+});
+
+/** Short-lived access to one KYC document. Every access is audit-logged. */
+export const kycDocument = asyncHandler(async (req, res) => {
+  const v = await Vendor.findById(req.valid.params.id);
+  const d = v?.kycDocuments.id(req.valid.params.docId);
+  if (!d) throw ApiError.notFound('Document not found');
+  await audit(req, { action: 'kyc.document.view', entityType: 'Vendor', entityId: v._id, summary: `Viewed ${d.type}` });
+  const access = privateAccess(d);
+  if (access.kind === 'url') return ok(res, { url: access.url, expiresInSeconds: access.expiresInSeconds, type: d.type, mimeType: d.mimeType });
+  res.setHeader('Content-Type', d.mimeType); res.setHeader('Cache-Control', 'no-store'); res.setHeader('Content-Disposition', `inline; filename="${d.type}"`);
+  return res.sendFile(access.path);
+});
+
+/** Decrypted bank/PAN details: needs vendors.view_bank and is audit-logged. Used when recording payouts. */
+export const bankDetails = asyncHandler(async (req, res) => {
+  const v = await Vendor.findById(req.valid.params.id);
+  if (!v?.bank?.accountNumberEnc) throw ApiError.notFound('No bank details on file');
+  await audit(req, { action: 'vendor.bank.view', entityType: 'Vendor', entityId: v._id, summary: 'Viewed decrypted bank details' });
+  ok(res, { accountHolderName: v.bank.accountHolderName, accountNumber: decrypt(v.bank.accountNumberEnc), ifsc: decrypt(v.bank.ifscEnc), bankName: v.bank.bankName, branch: v.bank.branch, upiId: v.bank.upiId, pan: v.pan?.numberEnc ? maskTail(decrypt(v.pan.numberEnc), 4) : undefined });
+});
+
+export const reviewKyc = asyncHandler(async (req, res) => {
+  const v = await Vendor.findById(req.valid.params.id);
+  if (!v) throw ApiError.notFound('Vendor not found');
+  if (v.kycStatus !== KYC_STATUS.SUBMITTED) throw ApiError.conflict('No submitted KYC to review', 'INVALID_STATE');
+  const { status, remarks, documents } = req.valid.body;
+  for (const d of documents || []) { const doc = v.kycDocuments.id(d.id); if (doc) { doc.status = d.status; doc.remarks = d.remarks; } }
+  v.kycStatus = status; v.kycRemarks = remarks; v.kycReviewedAt = new Date();
+  if (status === KYC_STATUS.REJECTED) { v.approvalStatus = VENDOR_STATUS.REJECTED; v.rejectionReason = remarks || 'KYC rejected'; }
+  else v.kycDocuments.forEach((d) => { if (d.status === 'pending') d.status = 'verified'; });
+  await v.save();
+  await audit(req, { action: `kyc.${status}`, entityType: 'Vendor', entityId: v._id, summary: remarks });
+  await notify(v.userId, { type: 'kyc_reviewed', title: `KYC ${status}`, message: remarks || `Your KYC was ${status}.`, data: { vendorId: v._id }, email: (u) => decisionEmail({ name: u.name, subject: `KYC ${status}`, message: remarks || `Your KYC was ${status}.` }) });
+  ok(res, summary(v));
+});
+
+async function setHotelsVisible(vendor, visible) { await Hotel.updateMany({ vendorId: vendor._id }, { $set: { vendorActive: visible } }); }
+
+async function decide(req, res, { to, allowedFrom, apply, msg, action, after }) {
+  const v = await Vendor.findById(req.valid.params.id);
+  if (!v) throw ApiError.notFound('Vendor not found');
+  if (!allowedFrom.includes(v.approvalStatus)) throw ApiError.conflict(`Cannot ${action} a vendor that is ${v.approvalStatus}`, 'INVALID_STATE');
+  const before = v.approvalStatus;
+  v.approvalStatus = to; apply?.(v, req.valid.body || {});
+  await v.save();
+  await audit(req, { action: `vendor.${action}`, entityType: 'Vendor', entityId: v._id, before: { approvalStatus: before }, after: { approvalStatus: to }, summary: req.valid.body?.reason });
+  if (after) await after(v);
+  const message = msg(v, req.valid.body || {});
+  await notify(v.userId, { type: `vendor_${action}`, title: `Vendor account ${to}`, message, data: { vendorId: v._id }, email: (u) => decisionEmail({ name: u.name, subject: `Your HotelUpWala vendor account was ${to}`, message }) });
+  ok(res, summary(v));
+}
+
+export const approve = asyncHandler(async (req, res) => {
+  const v0 = await Vendor.findById(req.valid.params.id);
+  if (!v0) throw ApiError.notFound('Vendor not found');
+  if (v0.kycStatus !== KYC_STATUS.VERIFIED && !req.valid.body?.verifyKyc) throw ApiError.unprocessable('KYC must be verified first (or pass verifyKyc: true to verify and approve together)', 'KYC_NOT_VERIFIED');
+  await decide(req, res, {
+    to: VENDOR_STATUS.APPROVED, allowedFrom: [VENDOR_STATUS.PENDING, VENDOR_STATUS.UNDER_REVIEW, VENDOR_STATUS.REJECTED], action: 'approve',
+    after: (v) => setHotelsVisible(v, true),
+    apply: (v) => { v.kycStatus = KYC_STATUS.VERIFIED; v.approvedBy = req.user._id; v.approvedAt = new Date(); v.rejectionReason = undefined; v.suspensionReason = undefined; },
+    msg: () => 'Congratulations! Your vendor account is approved. You can now list properties.',
+  });
+});
+export const reject = asyncHandler(async (req, res) => decide(req, res, {
+  to: VENDOR_STATUS.REJECTED, allowedFrom: [VENDOR_STATUS.PENDING, VENDOR_STATUS.UNDER_REVIEW], action: 'reject',
+  apply: (v, b) => { v.rejectionReason = b.reason; v.kycStatus = KYC_STATUS.REJECTED; v.kycRemarks = b.reason; }, msg: (v, b) => `Your application was not approved: ${b.reason}`,
+}));
+// Listings leave search immediately on suspension (existing bookings are untouched) and return on reactivation.
+export const suspend = asyncHandler(async (req, res) => decide(req, res, {
+  to: VENDOR_STATUS.SUSPENDED, allowedFrom: [VENDOR_STATUS.APPROVED], action: 'suspend',
+  apply: (v, b) => { v.suspensionReason = b.reason; }, after: (v) => setHotelsVisible(v, false), msg: (v, b) => `Your vendor account was suspended: ${b.reason}`,
+}));
+export const reactivate = asyncHandler(async (req, res) => decide(req, res, {
+  to: VENDOR_STATUS.APPROVED, allowedFrom: [VENDOR_STATUS.SUSPENDED], action: 'reactivate',
+  apply: (v) => { v.suspensionReason = undefined; }, after: (v) => setHotelsVisible(v, true), msg: () => 'Your vendor account has been reactivated.',
+}));
+export const setCommission = asyncHandler(async (req, res) => {
+  const v = await Vendor.findById(req.valid.params.id);
+  if (!v) throw ApiError.notFound('Vendor not found');
+  const before = v.commission?.toObject?.() || v.commission;
+  const { mode, percent } = req.valid.body;
+  v.commission = { mode, percent: mode === 'custom' ? percent : undefined, setBy: req.user._id, setAt: new Date() };
+  await v.save();
+  await audit(req, { action: 'vendor.commission.set', entityType: 'Vendor', entityId: v._id, before, after: v.commission, summary: `Commission ${mode} ${percent ?? ''}` });
+  ok(res, summary(v)); // applies to FUTURE bookings only; existing bookings keep their commission snapshot
+});

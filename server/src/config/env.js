@@ -1,0 +1,80 @@
+import 'dotenv/config';
+import crypto from 'node:crypto';
+import { z } from 'zod';
+
+const bool = (d) => z.preprocess((v) => (v === undefined || v === '' ? d : String(v).toLowerCase() === 'true'), z.boolean());
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(5000),
+  MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
+  CLIENT_URL: z.string().default('http://localhost:5173'),
+  JWT_ACCESS_SECRET: z.string().optional(),
+  JWT_REFRESH_SECRET: z.string().optional(),
+  ACCESS_TOKEN_EXPIRY: z.string().default('15m'),
+  REFRESH_TOKEN_EXPIRY: z.string().default('7d'),
+  COOKIE_SECRET: z.string().optional(),
+  ENCRYPTION_KEY: z.string().optional(),
+  CLOUDINARY_CLOUD_NAME: z.string().optional(),
+  CLOUDINARY_API_KEY: z.string().optional(),
+  CLOUDINARY_API_SECRET: z.string().optional(),
+  PAYMENT_PROVIDER: z.enum(['razorpay', 'mock']).default('razorpay'),
+  RAZORPAY_KEY_ID: z.string().optional(),
+  RAZORPAY_KEY_SECRET: z.string().optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  EMAIL_HOST: z.string().optional(),
+  EMAIL_PORT: z.coerce.number().default(587),
+  EMAIL_USER: z.string().optional(),
+  EMAIL_PASSWORD: z.string().optional(),
+  EMAIL_FROM: z.string().default('HotelUpWala <no-reply@hotelupwala.local>'),
+  SMS_PROVIDER: z.enum(['console', 'msg91']).default('console'),
+  MSG91_AUTH_KEY: z.string().optional(),
+  MSG91_TEMPLATE_ID: z.string().optional(),
+  ENABLE_JOBS: bool(true),
+  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),
+});
+
+// Empty strings in .env (e.g. "CLOUDINARY_API_KEY=") are treated as "not set".
+const raw = Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== ''));
+const parsed = schema.safeParse(raw);
+if (!parsed.success) {
+  console.error('Invalid environment configuration:\n', parsed.error.issues.map((i) => ` - ${i.path.join('.')}: ${i.message}`).join('\n'));
+  process.exit(1);
+}
+const env = { ...parsed.data };
+const isProd = env.NODE_ENV === 'production';
+
+// Secrets: mandatory in production, ephemeral random values elsewhere (sessions then reset on restart).
+const must = (name, minLen = 32) => {
+  if (env[name] && env[name].length >= minLen) return;
+  if (isProd) {
+    console.error(`FATAL: ${name} must be set (min ${minLen} chars) in production.`);
+    process.exit(1);
+  }
+  env[name] = crypto.randomBytes(48).toString('hex');
+  if (env.NODE_ENV !== 'test') console.warn(`[env] ${name} not set - using an ephemeral development secret.`);
+};
+['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'COOKIE_SECRET'].forEach((n) => must(n));
+if (!env.ENCRYPTION_KEY || !/^[0-9a-fA-F]{64}$/.test(env.ENCRYPTION_KEY)) {
+  if (isProd) {
+    console.error('FATAL: ENCRYPTION_KEY must be 64 hex characters (32 bytes) in production.');
+    process.exit(1);
+  }
+  env.ENCRYPTION_KEY = crypto.createHash('sha256').update(env.JWT_ACCESS_SECRET + ':enc').digest('hex');
+}
+if (isProd && env.PAYMENT_PROVIDER === 'mock') {
+  console.error('FATAL: PAYMENT_PROVIDER=mock is not allowed in production.');
+  process.exit(1);
+}
+if (isProd && env.SMS_PROVIDER === 'console') {
+  console.error('FATAL: SMS_PROVIDER=console is not allowed in production (OTPs would only be logged).');
+  process.exit(1);
+}
+
+env.isProd = isProd;
+env.isTest = env.NODE_ENV === 'test';
+env.clientOrigins = env.CLIENT_URL.split(',').map((s) => s.trim()).filter(Boolean);
+env.cloudinaryConfigured = Boolean(env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET);
+env.razorpayConfigured = Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET);
+
+export default Object.freeze(env);

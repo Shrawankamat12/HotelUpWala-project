@@ -1,0 +1,121 @@
+import { asyncHandler } from '../../../utils/asyncHandler.js';
+import { ok, created, paginated } from '../../../utils/response.js';
+import ApiError from '../../../utils/ApiError.js';
+import { Hotel, City, Category, Amenity, Banner, Coupon, Faq, CMSPage, Review, ContactMessage } from '../../../models/index.js';
+import * as hotels from '../services/hotel.service.js';
+import { notifyAdmins } from '../../notifications/services/notification.service.js';
+
+export const search = asyncHandler(async (req, res) => {
+  const r = await hotels.searchHotels(req.valid.query);
+  paginated(res, r.items, { page: r.page, limit: r.limit, total: r.total });
+});
+export const details = asyncHandler(async (req, res) => ok(res, await hotels.getHotelDetails(req.valid.params.idOrSlug, req.valid.query)));
+export const hotelReviews = asyncHandler(async (req, res) => {
+  const h = await hotels.findPublicHotel(req.valid.params.idOrSlug);
+  const { page, limit } = req.valid.query;
+  const r = await hotels.listHotelReviews(h._id, { page, limit });
+  paginated(res, r.items, { page, limit, total: r.total });
+});
+
+const cityCounts = async () => {
+  const agg = await Hotel.aggregate([{ $match: Hotel.publicFilter() }, { $group: { _id: '$cityKey', hotels: { $sum: 1 }, from: { $min: '$startingPrice' } } }]);
+  return new Map(agg.map((a) => [a._id, a]));
+};
+export const cities = asyncHandler(async (_req, res) => {
+  const [list, counts] = await Promise.all([City.find({ active: true }).sort({ order: 1, name: 1 }).lean(), cityCounts()]);
+  ok(res, list.map((c) => ({ id: c._id, name: c.name, state: c.state, image: c.image?.url, popular: c.popular, hotels: counts.get(c.key)?.hotels || 0, startingPrice: counts.get(c.key)?.from || null })));
+});
+
+async function categoryList() {
+  const cats = await Category.find({ active: true }).sort({ order: 1 }).lean();
+  const base = Hotel.publicFilter();
+  return Promise.all(cats.map(async (c) => {
+    const m = c.match || { field: 'category' };
+    const f = m.field === 'coupleFriendly' ? { coupleFriendly: true } : m.field === 'propertyType' ? { propertyType: m.value } : { category: c._id };
+    return { id: c._id, name: c.name, slug: c.slug, icon: c.icon, image: c.image?.url, hotels: await Hotel.countDocuments({ ...base, ...f }) };
+  }));
+}
+export const categories = asyncHandler(async (_req, res) => ok(res, await categoryList()));
+export const amenities = asyncHandler(async (_req, res) => ok(res, await Amenity.find({ active: true }).sort({ order: 1 }).select('name slug icon group filterable').lean()));
+export const offers = asyncHandler(async (_req, res) => {
+  const now = new Date();
+  const list = await Coupon.find({ active: true, isPublic: true, $and: [{ $or: [{ validFrom: null }, { validFrom: { $lte: now } }] }, { $or: [{ validTill: null }, { validTill: { $gte: now } }] }] }).select('code title description discountType value maxDiscount minBookingAmount validTill firstBookingOnly weekendOnly').lean();
+  ok(res, list);
+});
+export const faqs = asyncHandler(async (_req, res) => ok(res, await Faq.find({ active: true }).sort({ category: 1, order: 1 }).select('question answer category').lean()));
+export const cms = asyncHandler(async (req, res) => {
+  const p = await CMSPage.findOne({ slug: req.valid.params.slug.toLowerCase(), published: true }).select('-updatedBy').lean();
+  if (!p) throw ApiError.notFound('Page not found');
+  ok(res, p);
+});
+export const banners = asyncHandler(async (req, res) => {
+  const now = new Date();
+  ok(res, await Banner.find({ active: true, ...(req.valid.query.placement ? { placement: req.valid.query.placement } : {}), $and: [{ $or: [{ startsAt: null }, { startsAt: { $lte: now } }] }, { $or: [{ endsAt: null }, { endsAt: { $gte: now } }] }] }).sort({ order: 1 }).lean());
+});
+
+/** Homepage payload: everything the static home page needed, now from the database. */
+export const home = asyncHandler(async (_req, res) => {
+  const now = new Date();
+  const [featured, cityList, cats, banner, page, reviews] = await Promise.all([
+    Hotel.find({ ...Hotel.publicFilter(), featured: true }).sort({ averageRating: -1 }).limit(6).populate('category', 'name slug').populate('amenities', 'name').lean(),
+    City.find({ active: true, popular: true }).sort({ order: 1 }).limit(8).lean(),
+    categoryList(),
+    Banner.find({ active: true, $and: [{ $or: [{ startsAt: null }, { startsAt: { $lte: now } }] }, { $or: [{ endsAt: null }, { endsAt: { $gte: now } }] }] }).sort({ order: 1 }).limit(10).lean(),
+    CMSPage.findOne({ slug: 'home', published: true }).lean(),
+    Review.find({ status: 'approved', rating: { $gte: 4 } }).sort({ createdAt: -1 }).limit(6).populate('customerId', 'name').lean(),
+  ]);
+  const counts = await cityCounts();
+  ok(res, {
+    featuredHotels: featured.map((h) => hotels.hotelCard(h)),
+    destinations: cityList.map((c) => ({ id: c._id, name: c.name, image: c.image?.url, hotels: counts.get(c.key)?.hotels || 0, startingPrice: counts.get(c.key)?.from || null })),
+    categories: cats, banners: banner, sections: page?.sections || [],
+    testimonials: reviews.map((r) => ({ id: r.id || r._id, name: r.customerId?.name, rating: r.rating, comment: r.comment, verifiedStay: r.verifiedStay })),
+  });
+});
+
+export const contact = asyncHandler(async (req, res) => {
+  const m = await ContactMessage.create({ ...req.valid.body, ip: req.ip });
+  await notifyAdmins({ type: 'contact_message', title: 'New contact message', message: m.subject || 'Contact form', data: { id: m._id } });
+  created(res, { received: true, reference: m._id });
+});
+export const newsletter = asyncHandler(async (req, res) => {
+  await ContactMessage.updateOne({ email: req.valid.body.email, subject: 'Newsletter subscription' }, { $setOnInsert: { name: 'Subscriber', email: req.valid.body.email, subject: 'Newsletter subscription', message: 'Subscribe me to the newsletter', ip: req.ip } }, { upsert: true });
+  ok(res, { subscribed: true });
+});
+
+// ---------- availability (public) ----------
+import { Room as RoomModel, RoomInventory as Inv } from '../../../models/index.js';
+import { parseStay, roomFits, findPublicHotel } from '../services/hotel.service.js';
+import { checkAvailability } from '../../inventory/services/inventory.service.js';
+import { eachNight, parseDateOnly as pd, toISODate, addDays as ad, todayIST as tIST } from '../../../utils/dates.js';
+import { round2 } from '../../../utils/money.js';
+
+async function publicRoom(idOrSlug, roomId) {
+  const hotel = await findPublicHotel(idOrSlug);
+  const room = await RoomModel.findOne({ _id: roomId, hotelId: hotel._id, active: true, deletedAt: null }).lean();
+  if (!room) throw ApiError.notFound('Room not found', 'ROOM_NOT_FOUND');
+  return { hotel, room };
+}
+/** Availability of one room type for a stay: every night from check-in (inclusive) to check-out (exclusive). */
+export const roomAvailability = asyncHandler(async (req, res) => {
+  const q = req.valid.query;
+  const { room } = await publicRoom(req.valid.params.idOrSlug, req.valid.params.roomId);
+  const stay = await parseStay(q);
+  const nights = eachNight(stay.ci, stay.co);
+  const fits = roomFits(room, q);
+  const a = fits ? await checkAvailability(room._id, nights, q.rooms) : { available: false, rows: [], minAvailable: 0, soldOutDates: [] };
+  const minNightsOk = a.rows.every((r) => r.minNights <= nights.length);
+  ok(res, {
+    roomId: room._id, available: fits && a.available && minNightsOk, fitsParty: fits, minNightsSatisfied: minNightsOk, roomsLeft: a.available ? a.minAvailable : 0, nights: nights.length,
+    soldOutDates: a.soldOutDates.map(toISODate), nightly: a.rows.map((r) => ({ date: toISODate(r.date), price: r.price, availableRooms: r.availableRooms })),
+    roomChargesForStay: a.available ? round2(a.rows.reduce((s, r) => s + r.price, 0) * q.rooms) : null,
+  });
+});
+/** Month calendar for date pickers: per date price and whether at least one room is free. */
+export const roomMonth = asyncHandler(async (req, res) => {
+  const { room } = await publicRoom(req.valid.params.idOrSlug, req.valid.params.roomId);
+  const [y, m] = req.valid.query.month.split('-').map(Number);
+  const from = new Date(Date.UTC(y, m - 1, 1)); const to = new Date(Date.UTC(y, m, 1));
+  const rows = await Inv.find({ roomId: room._id, date: { $gte: from < tIST() ? tIST() : from, $lt: to } }).sort({ date: 1 }).lean();
+  ok(res, rows.map((r) => ({ date: toISODate(r.date), available: r.status === 'open' && r.availableRooms > 0, roomsLeft: r.status === 'open' ? r.availableRooms : 0, price: r.price })));
+});

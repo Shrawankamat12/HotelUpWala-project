@@ -1,0 +1,13 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --navy: #102a43;
+  --or: #ff8a34;
+  --grey: #f4f6f9;
+  --tx: #334e68;
+  --muted: #718096;
+  --line: #e4e9ef;
+  --r: 16px;
+}

@@ -1,0 +1,43 @@
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Poppins', sans-serif;
+  color: var(--tx);
+  background: #fff;
+  line-height: 1.6;
+  margin: 0;
+}
+
+h1, h2, h3 {
+  color: var(--navy);
+  font-family: 'Playfair Display', serif;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.wrap {
+  max-width: 1200px;
+  margin: auto;
+  padding: 0 20px;
+}
+
+.huw-sec {
+  padding: 56px 0;
+}
+
+.alt {
+  background: var(--grey);
+}
+
+.sec-t {
+  font-size: 30px;
+  font-weight: 700;
+  margin-bottom: 24px;
+}
+
