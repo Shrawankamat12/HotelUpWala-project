@@ -9,6 +9,7 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(5000),
   MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
   CLIENT_URL: z.string().default('http://localhost:5173'),
+  VENDOR_CLIENT_URL: z.string().default(''),
   JWT_ACCESS_SECRET: z.string().optional(),
   JWT_REFRESH_SECRET: z.string().optional(),
   ACCESS_TOKEN_EXPIRY: z.string().default('15m'),
@@ -73,7 +74,13 @@ if (isProd && env.SMS_PROVIDER === 'console') {
 
 env.isProd = isProd;
 env.isTest = env.NODE_ENV === 'test';
-env.clientOrigins = env.CLIENT_URL.split(',').map((s) => s.trim()).filter(Boolean);
+const parseOrigins = (origins) => origins.split(',').map((origin) => origin.trim()).filter(Boolean);
+env.customerClientOrigins = parseOrigins(env.CLIENT_URL);
+env.vendorClientOrigins = parseOrigins(env.VENDOR_CLIENT_URL);
+if (env.NODE_ENV === 'development' && !env.vendorClientOrigins.length) {
+  env.vendorClientOrigins.push('http://localhost:5174');
+}
+env.clientOrigins = [...new Set([...env.customerClientOrigins, ...env.vendorClientOrigins])];
 env.cloudinaryConfigured = Boolean(env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET);
 env.razorpayConfigured = Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET);
 

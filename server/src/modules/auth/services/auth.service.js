@@ -109,7 +109,9 @@ export async function forgotPassword({ email }, audience, req) {
     await PasswordReset.updateMany({ userId: user._id, usedAt: null }, { $set: { usedAt: new Date() } }); // invalidate older links
     const token = randomToken(32);
     await PasswordReset.create({ userId: user._id, tokenHash: sha256(token), expiresAt: new Date(Date.now() + 30 * 60_000), requestIp: req?.ip });
-    const base = env.clientOrigins[0] || '';
+    const base = (audience === ROLES.VENDOR ? env.vendorClientOrigins[0] : null)
+      || env.customerClientOrigins[0]
+      || '';
     const link = `${base}/${user.role === 'customer' ? '' : `${user.role}/`}reset-password?token=${token}`;
     await sendMail({ to: user.email, ...resetPasswordEmail({ name: user.name, link, minutes: 30 }) });
   }

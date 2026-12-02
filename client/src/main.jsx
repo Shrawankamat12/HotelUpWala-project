@@ -11,10 +11,8 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <AuthProvider>
         <SocketAudienceProvider audience="customer">
-          <SocketAudienceProvider audience="vendor">
-            <SocketAudienceProvider audience="admin">
-              <App />
-            </SocketAudienceProvider>
+          <SocketAudienceProvider audience="admin">
+            <App />
           </SocketAudienceProvider>
         </SocketAudienceProvider>
       </AuthProvider>

@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext.jsx';
 import BrandLogo from '../../components/ui/BrandLogo.jsx';
 import NotificationBell from '../../components/ui/NotificationBell.jsx';
+import { VENDOR_PORTAL_URL } from '../../utils/constants.js';
 
 const navItems = [
   ['/', 'Home'],
@@ -98,9 +99,9 @@ export default function PublicLayout() {
               )}
             </div>
             <div className="acts">
-              <Link className="huw-btn navy sm" to="/vendor/register" onClick={() => setMenuOpen(false)}>
+              <a className="huw-btn navy sm" href={`${VENDOR_PORTAL_URL}/vendor/register`} onClick={() => setMenuOpen(false)}>
                 List Your Property
-              </Link>
+              </a>
               {auth.isAuthenticated ? (
                 <>
                   <NotificationBell audience="customer" viewAllPath="/notifications" />
@@ -170,9 +171,9 @@ export default function PublicLayout() {
               <span className="eyebrow">For hotel partners</span>
               <h3>Own a hotel? List it on HotelUpWala</h3>
             </div>
-            <Link to="/vendor/register" className="huw-btn navy">
+            <a href={`${VENDOR_PORTAL_URL}/vendor/register`} className="huw-btn navy">
               List Your Property
-            </Link>
+            </a>
           </div>
         </div>
         <div className="wrap footer-grid">

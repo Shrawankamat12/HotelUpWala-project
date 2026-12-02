@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:vendor": "vite --config vite.vendor.config.js",
     "build": "vite build",
+    "build:vendor": "vite build --config vite.vendor.config.js",
     "preview": "vite preview",
     "test": "vitest run",
     "lint": "eslint src"

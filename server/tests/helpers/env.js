@@ -11,4 +11,5 @@ process.env.PAYMENT_PROVIDER = 'mock';
 process.env.SMS_PROVIDER = 'console';
 process.env.ENABLE_JOBS = 'false';
 process.env.CLIENT_URL = 'http://localhost:5173';
+process.env.VENDOR_CLIENT_URL = 'http://localhost:5174';
 process.env.RAZORPAY_WEBHOOK_SECRET = 'whsec_test_webhook_secret';

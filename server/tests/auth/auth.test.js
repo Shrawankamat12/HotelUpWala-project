@@ -125,6 +125,15 @@ describe('Forgot / reset password', () => {
     expect((await api().post('/api/v1/auth/login').send({ identifier: u.email, password: 'Brand7NewPass' })).status).toBe(200);
     expect((await api().post('/api/v1/auth/reset-password').send({ token: 'a'.repeat(64), password: 'Brand7NewPass' })).status).toBe(400);
   });
+
+  it('sends vendor password-reset links to the separate vendor portal', async () => {
+    const vendor = await makeVendor({ approved: false });
+    const response = await api().post('/api/v1/vendor/auth/forgot-password').send({ email: vendor.user.email });
+    expect(response.status).toBe(200);
+    const { emailOutbox } = await import('../../src/services/emailService.js');
+    const mail = [...emailOutbox].reverse().find((email) => email.to === vendor.user.email && /Reset/.test(email.subject));
+    expect(mail.html).toContain('http://localhost:5174/vendor/reset-password');
+  });
 });
 
 describe('Vendor and admin authentication', () => {

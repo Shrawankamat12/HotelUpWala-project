@@ -7,6 +7,7 @@ vendor, and administration experiences.
 
 ```text
 client/                       React + Vite application
+  vendor-portal/              Separate Vite application entry for the Vendor Portal
   src/
     app/                      Application boundary, route composition, guards
     assets/                   Imported brand assets
@@ -55,10 +56,16 @@ Client commands from `client/`:
 ```sh
 npm install
 npm run dev
+npm run dev:vendor
 npm run build
+npm run build:vendor
 npm run lint
 npm test
 ```
+
+The customer and admin frontend uses `http://localhost:5173`; the separate
+Vendor Portal uses `http://localhost:5174/vendor/login`. Both share the same
+backend at `http://localhost:5000` and its database.
 
 Server commands from `server/`:
 

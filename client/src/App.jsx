@@ -38,7 +38,7 @@ class AppErrorBoundary extends Component {
   }
 }
 
-function RoutedApp() {
+function RoutedApp({ children }) {
   useEffect(() => {
     const handleError = (event) => {
       if (event.reason) console.error('Unhandled application error:', event.reason);
@@ -59,11 +59,11 @@ function RoutedApp() {
           error: { iconTheme: { primary: '#c83e3e', secondary: '#fff' } },
         }}
       />
-      <AppRoutes />
+      {children || <AppRoutes />}
     </AppErrorBoundary>
   );
 }
 
-export default function App() {
-  return <RoutedApp />;
+export default function App({ children }) {
+  return <RoutedApp>{children}</RoutedApp>;
 }

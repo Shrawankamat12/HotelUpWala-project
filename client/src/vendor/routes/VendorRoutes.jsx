@@ -1,3 +1,4 @@
+import { Navigate } from 'react-router-dom';
 import { ProtectedRoute } from '../../app/routes/ProtectedRoute.jsx';
 import NotFoundPage from '../../app/NotFoundPage.jsx';
 import BookingsPage from '../pages/BookingsPage.jsx';
@@ -33,13 +34,16 @@ const VendorRoutes = [
           </ProtectedRoute>
         ),
         children: [
-          { index: true, element: <DashboardPage /> },
+          { index: true, element: <Navigate to="/vendor/dashboard" replace /> },
+          { path: 'dashboard', element: <DashboardPage /> },
           { path: 'onboarding', element: <ProfilePage onboarding /> },
+          { path: 'hotels', element: <PropertiesPage /> },
           { path: 'properties', element: <PropertiesPage /> },
           { path: 'properties/new', element: <PropertyFormPage /> },
           { path: 'properties/:hotelId/edit', element: <PropertyFormPage /> },
           { path: 'properties/:hotelId/rooms', element: <RoomsPage /> },
           { path: 'properties/:hotelId', element: <PropertyDetailPage /> },
+          { path: 'rooms', element: <InventoryPage /> },
           { path: 'inventory', element: <InventoryPage /> },
           { path: 'bookings', element: <BookingsPage /> },
           { path: 'bookings/:bookingId', element: <BookingDetailPage /> },

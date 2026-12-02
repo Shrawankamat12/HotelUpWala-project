@@ -19,20 +19,27 @@ The client defaults to `http://localhost:5000/api/v1`. Configure public Razorpay
 
 ## Run
 
-- Frontend: `http://localhost:5173`
+- Customer website and Admin Panel: `http://localhost:5173`
+- Separate Vendor Portal: `http://localhost:5174/vendor/login`
 - API: `http://localhost:5000/api/v1`
 - Customer routes: `/`, `/hotels`, `/login`, `/register`, `/account`
-- Vendor routes: `/vendor/login`, `/vendor`
 - Admin routes: `/admin/login`, `/admin`
+- Vendor routes on port 5174: `/vendor/login`, `/vendor/register`, `/vendor/dashboard`, `/vendor/hotels`, `/vendor/rooms`, `/vendor/bookings`, `/vendor/profile`
 
 ## Validation
 
 ```bash
 npm run build
+npm run build:vendor
 npm run lint
 npm test
 ```
 
-Customer, vendor, and admin route definitions live under their respective
-`src/<role>/routes/` directories and are composed by `src/app/AppRoutes.jsx`.
-The shared HotelUpWala logo asset is imported from `src/assets/`.
+Customer and Admin route definitions are composed by `src/app/AppRoutes.jsx`.
+The separate Vendor Portal entry point is `vendor-portal/index.html` and its
+routes are composed by `src/vendor/routes/VendorAppRoutes.jsx`. Both frontend
+applications reuse the shared source, API services, auth, assets, and styles.
+
+Run the API from `server/` using `npm run dev`. The backend development CORS
+allow-list includes both local frontend ports; configure `CLIENT_URL` and
+`VENDOR_CLIENT_URL` explicitly when using different origins.

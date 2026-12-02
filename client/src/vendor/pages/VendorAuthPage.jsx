@@ -1,19 +1,19 @@
 import { ArrowLeft, ArrowRight, Building2, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { authApi } from '../../services/authService.js';
 import { extractError } from '../../utils/format.js';
 import { Field } from '../components/shared.jsx';
 import BrandMark from '../../components/ui/BrandMark.jsx';
+import { CUSTOMER_PORTAL_URL } from '../../utils/constants.js';
 
 const fieldValue = (event) =>
   event.target.type === 'checkbox' ? event.target.checked : event.target.value;
 
 export default function VendorAuthPage({ mode }) {
   const navigate = useNavigate();
-  const location = useLocation();
   const [query] = useSearchParams();
   const auth = useAuth('vendor');
   const [busy, setBusy] = useState(false);
@@ -44,7 +44,7 @@ export default function VendorAuthPage({ mode }) {
       if (mode === 'login') {
         await auth.login({ identifier: values.identifier.trim(), password: values.password });
         toast.success('Welcome to your partner workspace.');
-        navigate(location.state?.from?.pathname || '/vendor', { replace: true });
+        navigate('/vendor/dashboard', { replace: true });
         return;
       }
       if (mode === 'register') {
@@ -139,13 +139,13 @@ export default function VendorAuthPage({ mode }) {
   return (
     <div className="vendor-auth-page">
       <aside className="vendor-auth-aside">
-        <Link to="/" className="vendor-brand">
+        <a href={CUSTOMER_PORTAL_URL || '/'} className="vendor-brand">
           <BrandMark className="vendor-brand-mark" alt="" />
           <span className="vendor-brand-copy">
             <b>hotelupwala</b>
             <small>PARTNER PORTAL</small>
           </span>
-        </Link>
+        </a>
         <div className="vendor-auth-message">
           <span className="vendor-eyebrow">A better way to host</span>
           <h1>Your place in the spotlight.</h1>
@@ -268,8 +268,9 @@ export default function VendorAuthPage({ mode }) {
                     }
                   />
                   <span>
-                    I agree to the <Link to="/terms-conditions">Terms &amp; Conditions</Link> and{' '}
-                    <Link to="/privacy-policy">Privacy Policy</Link>.
+                    I agree to the{' '}
+                    <a href={`${CUSTOMER_PORTAL_URL}/terms-conditions`}>Terms &amp; Conditions</a> and{' '}
+                    <a href={`${CUSTOMER_PORTAL_URL}/privacy-policy`}>Privacy Policy</a>.
                   </span>
                 </label>
               </>

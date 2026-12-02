@@ -3,11 +3,9 @@ import { matchRoutes } from 'react-router-dom';
 import AdminRoutes from '../admin/routes/AdminRoutes.jsx';
 import CustomerRoutes from '../customer/routes/CustomerRoutes.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
-import VendorRoutes from '../vendor/routes/VendorRoutes.jsx';
 
 const routes = [
   ...AdminRoutes,
-  ...VendorRoutes,
   ...CustomerRoutes,
   { path: '*', element: <NotFoundPage /> },
 ];
@@ -20,10 +18,13 @@ function matchedLeaf(pathname) {
 describe('application routes', () => {
   it.each([
     ['/admin/login', '/admin/login'],
-    ['/vendor/login', '/vendor/login'],
     ['/hotels/a-hotel', 'hotels/:idOrSlug'],
   ])('matches %s to its intended route', (pathname, expectedPath) => {
     expect(matchedLeaf(pathname)?.path).toBe(expectedPath);
+  });
+
+  it('does not expose vendor routes in the customer and admin application', () => {
+    expect(matchedLeaf('/vendor/login')?.element.type).toBe(NotFoundPage);
   });
 
   it('uses the not-found page only for unmatched paths', () => {
