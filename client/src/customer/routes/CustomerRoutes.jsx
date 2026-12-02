@@ -18,10 +18,16 @@ import { SupportPage } from '../pages/SupportPage.jsx';
 import { WishlistPage } from '../pages/WishlistPage.jsx';
 import CustomerLayout from '../layouts/CustomerLayout.jsx';
 import { AddressesPage } from '../pages/AddressesPage.jsx';
+import VendorAuthPage from '../../vendor/pages/VendorAuthPage.jsx';
+import { VENDOR_PORTAL_URL } from '../../utils/constants.js';
 
 const guarded = (element) => <GuardedRoute>{element}</GuardedRoute>;
 
 const CustomerRoutes = [
+  {
+    path: '/vendor/register',
+    element: <VendorAuthPage mode="register" vendorPortalUrl={VENDOR_PORTAL_URL} />,
+  },
   {
     element: <CustomerLayout />,
     children: [

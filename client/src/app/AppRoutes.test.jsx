@@ -3,6 +3,7 @@ import { matchRoutes } from 'react-router-dom';
 import AdminRoutes from '../admin/routes/AdminRoutes.jsx';
 import CustomerRoutes from '../customer/routes/CustomerRoutes.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
+import VendorAuthPage from '../vendor/pages/VendorAuthPage.jsx';
 
 const routes = [
   ...AdminRoutes,
@@ -23,7 +24,11 @@ describe('application routes', () => {
     expect(matchedLeaf(pathname)?.path).toBe(expectedPath);
   });
 
-  it('does not expose vendor routes in the customer and admin application', () => {
+  it('serves the vendor registration page without exposing vendor login', () => {
+    const registrationRoute = matchedLeaf('/vendor/register');
+    expect(registrationRoute?.path).toBe('/vendor/register');
+    expect(registrationRoute?.element.type).toBe(VendorAuthPage);
+    expect(registrationRoute?.element.props.mode).toBe('register');
     expect(matchedLeaf('/vendor/login')?.element.type).toBe(NotFoundPage);
   });
 

@@ -8,11 +8,12 @@ import { extractError } from '../../utils/format.js';
 import { Field } from '../components/shared.jsx';
 import BrandMark from '../../components/ui/BrandMark.jsx';
 import { CUSTOMER_PORTAL_URL } from '../../utils/constants.js';
+import '../../styles/vendor/layout.css';
 
 const fieldValue = (event) =>
   event.target.type === 'checkbox' ? event.target.checked : event.target.value;
 
-export default function VendorAuthPage({ mode }) {
+export default function VendorAuthPage({ mode, vendorPortalUrl }) {
   const navigate = useNavigate();
   const [query] = useSearchParams();
   const auth = useAuth('vendor');
@@ -63,9 +64,12 @@ export default function VendorAuthPage({ mode }) {
         const channels = data?.otpSentTo || [];
         const channel = channels.includes('mobile') ? 'mobile' : channels[0] || 'mobile';
         toast.success('Application created. Verify your contact to continue.');
-        navigate(
-          `/vendor/verify-otp?identifier=${encodeURIComponent(values.mobile.trim())}&channel=${channel}`
-        );
+        const verificationPath = `/vendor/verify-otp?identifier=${encodeURIComponent(values.mobile.trim())}&channel=${channel}`;
+        if (vendorPortalUrl) {
+          window.location.assign(`${vendorPortalUrl}${verificationPath}`);
+        } else {
+          navigate(verificationPath);
+        }
         return;
       }
       if (mode === 'forgot') {
@@ -396,7 +400,12 @@ export default function VendorAuthPage({ mode }) {
           <div className="vendor-auth-links">
             {register ? (
               <>
-                Already a partner? <Link to="/vendor/login">Sign in</Link>
+                Already a partner?{' '}
+                {vendorPortalUrl ? (
+                  <a href={`${vendorPortalUrl}/vendor/login`}>Sign in</a>
+                ) : (
+                  <Link to="/vendor/login">Sign in</Link>
+                )}
               </>
             ) : verify ? (
               <>
