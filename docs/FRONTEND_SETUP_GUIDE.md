@@ -43,3 +43,23 @@ applications reuse the shared source, API services, auth, assets, and styles.
 Run the API from `server/` using `npm run dev`. The backend development CORS
 allow-list includes both local frontend ports; configure `CLIENT_URL` and
 `VENDOR_CLIENT_URL` explicitly when using different origins.
+
+## Separate Vercel deployments
+
+Both Vercel projects use `client/` as their root directory so they share the
+same package manifest and lockfile. Configure the customer project with build
+command `npm run build` and output directory `dist`; configure the Vendor
+Portal project with build command `npm run build:vendor` and output directory
+`dist-vendor`. Keep the SPA rewrite in `client/vercel.json` enabled for both
+projects so direct route access and refresh serve the correct `index.html`.
+
+Set these Vercel build-time environment variables for both projects:
+
+- `VITE_API_BASE_URL=https://hotelupwala-project-production.up.railway.app/api/v1`
+- `VITE_CUSTOMER_PORTAL_URL=https://www.hotelupwala.com`
+- `VITE_VENDOR_PORTAL_URL=https://upwalaextranet.com`
+
+The source includes these production URL defaults; explicit Vercel values may
+override them for staging or preview deployments. Attach each production
+domain to its corresponding Vercel project; the Vendor Portal domain must not
+be left on a parked DNS/hosting page.

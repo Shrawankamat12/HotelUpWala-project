@@ -1,14 +1,19 @@
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1';
+  import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.PROD
+    ? 'https://hotelupwala-project-production.up.railway.app/api/v1'
+    : 'http://localhost:5000/api/v1');
 
 export const SOCKET_URL = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
 
 export const VENDOR_PORTAL_URL = (
-  import.meta.env.VITE_VENDOR_PORTAL_URL || (import.meta.env.DEV ? 'http://localhost:5174' : '')
+  import.meta.env.VITE_VENDOR_PORTAL_URL ||
+  (import.meta.env.PROD ? 'https://upwalaextranet.com' : 'http://localhost:5174')
 ).replace(/\/$/, '');
 
 export const CUSTOMER_PORTAL_URL = (
-  import.meta.env.VITE_CUSTOMER_PORTAL_URL || (import.meta.env.DEV ? 'http://localhost:5173' : '')
+  import.meta.env.VITE_CUSTOMER_PORTAL_URL ||
+  (import.meta.env.PROD ? 'https://www.hotelupwala.com' : 'http://localhost:5173')
 ).replace(/\/$/, '');
 
 export const RAZORPAY_KEY_ID = import.meta.env.VITE_RAZORPAY_KEY_ID || '';

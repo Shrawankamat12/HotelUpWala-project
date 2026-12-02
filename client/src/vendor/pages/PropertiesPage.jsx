@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { vendorService } from "../../services/vendorService.js";
 import { useAuth } from "../../context/AuthContext.jsx";
-import { extractError } from "../../utils/format.js";
+import { extractError, resolveMediaUrl } from "../../utils/format.js";
 import { Card, ErrorBox, Loading, PageHeader, Status, Table, recordId, rowsFrom, useRemote } from "../components/shared.jsx";
 
 export default function PropertiesPage() {
@@ -45,6 +45,27 @@ export default function PropertiesPage() {
   };
 
   const columns = [
+    {
+      key: 'image',
+      label: 'Photo',
+      render: (hotel) => {
+        const image = hotel.images?.find((item) => item.isPrimary) || hotel.images?.[0];
+        return image?.url ? (
+          <img
+            src={resolveMediaUrl(image.url)}
+            alt={`${hotel.hotelName || 'Property'} thumbnail`}
+            style={{ width: 56, height: 42, borderRadius: 6, objectFit: 'cover' }}
+          />
+        ) : (
+          <span
+            aria-label="No property image"
+            style={{ width: 56, height: 42, borderRadius: 6, display: 'grid', placeItems: 'center', background: '#f1f5f9', color: '#728094' }}
+          >
+            <Building2 size={18} />
+          </span>
+        );
+      },
+    },
     {
       key: 'hotelName',
       label: 'Property',

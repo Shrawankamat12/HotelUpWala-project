@@ -7,6 +7,7 @@ import { publicApi } from "../../services/publicService.js";
 import { extractError } from "../../utils/format.js";
 import { Card, CardBody, ErrorBox, Field, Loading, PageHeader, oneFrom, recordId, rowsFrom } from "../components/shared.jsx";
 import { initialForm } from "../utils/propertyForm.js";
+import { hotelFrom } from "../utils/hotelResponse.js";
 
 export function PropertyFormPage() {
   const { hotelId } = useParams();
@@ -38,7 +39,7 @@ export function PropertyFormPage() {
         .getHotel(hotelId)
         .then((result) => {
           if (!active) return;
-          const hotel = oneFrom(result);
+          const hotel = hotelFrom(result);
           const address = hotel.address || {};
           const contact = hotel.contact || {};
           setForm({
@@ -53,8 +54,8 @@ export function PropertyFormPage() {
             city: hotel.city || '',
             state: hotel.state || '',
             postalCode: hotel.postalCode || '',
-            latitude: hotel.latitude !== undefined ? String(hotel.latitude) : '28.6139',
-            longitude: hotel.longitude !== undefined ? String(hotel.longitude) : '77.2090',
+            latitude: String(hotel.latitude ?? ''),
+            longitude: String(hotel.longitude ?? ''),
             starRating: String(hotel.starRating || 3),
             checkInTime: hotel.checkInTime || '14:00',
             checkOutTime: hotel.checkOutTime || '11:00',

@@ -4,15 +4,16 @@ import { Link, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { vendorService } from "../../services/vendorService.js";
 import { extractError, resolveMediaUrl } from "../../utils/format.js";
-import { Card, CardBody, ErrorBox, Loading, PageHeader, Status, oneFrom, useRemote } from "../components/shared.jsx";
+import { Card, CardBody, ErrorBox, Loading, PageHeader, Status, useRemote } from "../components/shared.jsx";
 import { Detail } from "../components/PropertyDetail.jsx";
+import { hotelFrom } from "../utils/hotelResponse.js";
 
 export function PropertyDetailPage() {
   const { hotelId } = useParams();
   const state = useRemote(() => vendorService.getHotel(hotelId), [hotelId]);
   const [busy, setBusy] = useState(false);
   const [uploadPct, setUploadPct] = useState(0);
-  const hotel = oneFrom(state.data) || {};
+  const hotel = hotelFrom(state.data);
   const rooms = state.data?.rooms || [];
 
   const submit = async () => {
