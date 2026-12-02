@@ -77,6 +77,10 @@ env.isTest = env.NODE_ENV === 'test';
 const parseOrigins = (origins) => origins.split(',').map((origin) => origin.trim()).filter(Boolean);
 env.customerClientOrigins = parseOrigins(env.CLIENT_URL);
 env.vendorClientOrigins = parseOrigins(env.VENDOR_CLIENT_URL);
+if (env.vendorClientOrigins.includes('https://upwalaextranet.com')) {
+  env.vendorClientOrigins.push('https://www.upwalaextranet.com');
+}
+env.vendorClientOrigins = [...new Set(env.vendorClientOrigins)];
 if (env.NODE_ENV === 'development' && !env.vendorClientOrigins.length) {
   env.vendorClientOrigins.push('http://localhost:5174');
 }

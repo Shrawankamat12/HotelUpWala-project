@@ -8,7 +8,7 @@ export const SOCKET_URL = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
 
 export const VENDOR_PORTAL_URL = (
   import.meta.env.VITE_VENDOR_PORTAL_URL ||
-  (import.meta.env.PROD ? 'https://upwalaextranet.com' : 'http://localhost:5174')
+  (import.meta.env.PROD ? 'https://www.upwalaextranet.com' : 'http://localhost:5174')
 ).replace(/\/$/, '');
 
 export const CUSTOMER_PORTAL_URL = (

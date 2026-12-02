@@ -57,7 +57,7 @@ Set these Vercel build-time environment variables for both projects:
 
 - `VITE_API_BASE_URL=https://hotelupwala-project-production.up.railway.app/api/v1`
 - `VITE_CUSTOMER_PORTAL_URL=https://www.hotelupwala.com`
-- `VITE_VENDOR_PORTAL_URL=https://upwalaextranet.com`
+- `VITE_VENDOR_PORTAL_URL=https://www.upwalaextranet.com`
 
 The source includes these production URL defaults; explicit Vercel values may
 override them for staging or preview deployments. Attach each production
