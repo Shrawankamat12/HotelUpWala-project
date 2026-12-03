@@ -366,6 +366,8 @@ const isMain =
 if (isMain) {
   const args = process.argv.slice(2);
   try {
+    if (env.isProd)
+      throw new Error("Refusing to connect the demo seed script to production");
     await connectDB();
     const s = await runSeed({
       reset: args.includes("--reset"),

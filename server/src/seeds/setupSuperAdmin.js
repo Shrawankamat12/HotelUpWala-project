@@ -1,19 +1,44 @@
 import { fileURLToPath } from 'node:url';
-import mongoose from 'mongoose';
 import { z } from 'zod';
-import { connectDB, disconnectDB } from '../config/db.js';
-import env from '../config/env.js';
-import { User } from '../models/index.js';
 import { PERMISSIONS, ROLES } from '../constants/index.js';
 
 export class SuperAdminSetupError extends Error {}
 
-export function validateSuperAdminSetup({ email, password, name, isProduction, confirmed }) {
+export function validateSuperAdminSetup({
+  email,
+  password,
+  name,
+  productionMongoUri,
+  isProduction,
+  confirmed,
+}) {
   if (!isProduction) {
     throw new SuperAdminSetupError('Super Admin setup is only allowed in production.');
   }
   if (!confirmed) {
     throw new SuperAdminSetupError('Pass --confirm-production to create the first production Super Admin.');
+  }
+
+  let databaseName;
+  let hostname;
+  try {
+    const parsedUri = new URL(productionMongoUri);
+    if (!['mongodb:', 'mongodb+srv:'].includes(parsedUri.protocol) || !parsedUri.hostname) {
+      throw new Error();
+    }
+    databaseName = decodeURIComponent(parsedUri.pathname.replace(/^\/+/, ''));
+    hostname = parsedUri.hostname.toLowerCase();
+  } catch {
+    throw new SuperAdminSetupError('PRODUCTION_MONGODB_URI must be a valid MongoDB URI with an explicit database name.');
+  }
+  const nonProductionMarker = /(test|dev|development|staging|stage|local)/i;
+  if (
+    !databaseName
+    || nonProductionMarker.test(databaseName)
+    || nonProductionMarker.test(hostname)
+    || ['localhost', '127.0.0.1', '::1'].includes(hostname)
+  ) {
+    throw new SuperAdminSetupError('PRODUCTION_MONGODB_URI must target a production database, not a test or development database.');
   }
 
   const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
@@ -35,10 +60,15 @@ export function validateSuperAdminSetup({ email, password, name, isProduction, c
     throw new SuperAdminSetupError('SUPER_ADMIN_NAME must be 2-100 characters.');
   }
 
-  return { email: normalizedEmail, password, name: normalizedName };
+  return {
+    email: normalizedEmail,
+    password,
+    name: normalizedName,
+    productionMongoUri,
+  };
 }
 
-export async function createFirstSuperAdmin({ UserModel = User, email, password, name }) {
+export async function createFirstSuperAdmin({ UserModel, email, password, name }) {
   const existingSuperAdmin = await UserModel.exists({
     role: ROLES.ADMIN,
     isSuperAdmin: true,
@@ -65,19 +95,28 @@ export async function createFirstSuperAdmin({ UserModel = User, email, password,
 }
 
 async function main() {
-  let connected = false;
+  let connectionAttempted = false;
+  let disconnectDB;
   try {
     const setup = validateSuperAdminSetup({
       email: process.env.SUPER_ADMIN_EMAIL,
       password: process.env.SUPER_ADMIN_PASSWORD,
       name: process.env.SUPER_ADMIN_NAME,
-      isProduction: env.isProd,
+      productionMongoUri: process.env.PRODUCTION_MONGODB_URI,
+      isProduction: process.env.NODE_ENV === 'production',
       confirmed: process.argv.includes('--confirm-production'),
     });
 
-    await connectDB();
-    connected = true;
-    await createFirstSuperAdmin(setup);
+    process.env.MONGODB_URI = setup.productionMongoUri;
+    const [{ connectDB, disconnectDB: disconnect }, { User }] = await Promise.all([
+      import('../config/db.js'),
+      import('../models/index.js'),
+    ]);
+    disconnectDB = disconnect;
+
+    connectionAttempted = true;
+    await connectDB(setup.productionMongoUri);
+    await createFirstSuperAdmin({ ...setup, UserModel: User });
     console.log('Initial Super Admin created successfully. Credentials were not logged.');
   } catch (error) {
     if (error instanceof SuperAdminSetupError) {
@@ -89,7 +128,7 @@ async function main() {
     }
     process.exitCode = 1;
   } finally {
-    if (connected || mongoose.connection.readyState !== 0) {
+    if (connectionAttempted && disconnectDB) {
       try {
         await disconnectDB();
       } catch {

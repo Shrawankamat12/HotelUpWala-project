@@ -9,6 +9,7 @@ const validInput = {
   email: '  ROOT@EXAMPLE.COM ',
   password: 'SecureRootPassword2026',
   name: 'Root Admin',
+  productionMongoUri: 'mongodb+srv://user:password@cluster.example.mongodb.net/hotelupwala',
   isProduction: true,
   confirmed: true,
 };
@@ -19,6 +20,20 @@ describe('production Super Admin setup', () => {
       .toThrow('only allowed in production');
     expect(() => validateSuperAdminSetup({ ...validInput, confirmed: false }))
       .toThrow('--confirm-production');
+    expect(() => validateSuperAdminSetup({ ...validInput, productionMongoUri: '' }))
+      .toThrow('PRODUCTION_MONGODB_URI');
+    expect(() => validateSuperAdminSetup({
+      ...validInput,
+      productionMongoUri: 'mongodb://localhost:27017/hotelupwala_test',
+    })).toThrow('not a test or development database');
+    expect(() => validateSuperAdminSetup({
+      ...validInput,
+      productionMongoUri: 'mongodb://localhost:27017/hotelupwala_dev',
+    })).toThrow('not a test or development database');
+    expect(() => validateSuperAdminSetup({
+      ...validInput,
+      productionMongoUri: 'mongodb://localhost:27017/hotelupwala',
+    })).toThrow('not a test or development database');
   });
 
   it('requires valid environment credentials without echoing their values', () => {
@@ -31,6 +46,7 @@ describe('production Super Admin setup', () => {
     expect(validateSuperAdminSetup(validInput)).toMatchObject({
       email: 'root@example.com',
       name: 'Root Admin',
+      productionMongoUri: validInput.productionMongoUri,
     });
   });
 
