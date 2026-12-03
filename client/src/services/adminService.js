@@ -13,15 +13,18 @@ const crud = (resource) => ({
       .then((r) => r.data.data),
   remove: (id) =>
     adminApi.delete(`/admin/${resource}/${id}`).then((r) => r.data.data),
-  uploadImage: (id, file) => {
+  uploadImage: (id, file, onUploadProgress) => {
     const fd = new FormData();
     fd.append("image", file);
     return adminApi
       .post(`/admin/${resource}/${id}/image`, fd, {
         headers: { "Content-Type": "multipart/form-data" },
+        onUploadProgress,
       })
       .then((r) => r.data.data);
   },
+  removeImage: (id) =>
+    adminApi.delete(`/admin/${resource}/${id}/image`).then((r) => r.data.data),
 });
 
 export const adminService = {
@@ -80,9 +83,13 @@ export const adminService = {
       .then((r) => r.data.data),
   reactivateHotel: (id) =>
     adminApi.post(`/admin/hotels/${id}/reactivate`).then((r) => r.data.data),
-  setHotelFeatured: (id, featured) =>
+  setHotelFeatured: (id, featured, order) =>
     adminApi
-      .patch(`/admin/hotels/${id}/featured`, { featured })
+      .patch(`/admin/hotels/${id}/featured`, { featured, ...(order !== undefined ? { order } : {}) })
+      .then((r) => r.data.data),
+  setHotelPublicVisibility: (id, visible) =>
+    adminApi
+      .patch(`/admin/hotels/${id}/visibility`, { visible })
       .then((r) => r.data.data),
   clearHotelReviewFlag: (id) =>
     adminApi

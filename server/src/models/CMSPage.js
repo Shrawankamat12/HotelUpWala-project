@@ -4,7 +4,9 @@ const schema = new mongoose.Schema({
   slug: { type: String, required: true, unique: true, lowercase: true },
   title: { type: String, required: true },
   content: { type: String, default: '' }, // HTML/markdown rendered by the frontend; sanitised before storage
-  sections: [{ key: String, title: String, body: String, items: [String], order: Number }], // structured blocks for the homepage
+  image: { url: String, publicId: String, storage: { type: String, enum: ['cloudinary', 'local'] } },
+  heroIntervalMs: { type: Number, min: 2500, max: 15000 },
+  sections: [{ key: String, title: String, body: String, items: [String], order: Number, visible: Boolean, icon: String }], // structured blocks for public pages and homepage layout
   metaTitle: String, metaDescription: String,
   published: { type: Boolean, default: false },
   isDemoContent: { type: Boolean, default: false }, // legal text must be replaced by counsel-approved copy

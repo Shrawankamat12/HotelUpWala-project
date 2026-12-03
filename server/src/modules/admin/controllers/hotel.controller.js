@@ -53,10 +53,46 @@ export const reactivate = asyncHandler(async (req, res) => transition(req, res, 
   to: HOTEL_STATUS.APPROVED, allowedFrom: [HOTEL_STATUS.SUSPENDED], action: 'reactivate', apply: (h) => { h.suspensionReason = undefined; }, message: (h) => `${h.hotelName} is live again.`,
 }));
 export const feature = asyncHandler(async (req, res) => {
-  const h = await Hotel.findByIdAndUpdate(req.valid.params.id, { $set: { featured: req.valid.body.featured } }, { returnDocument: 'after' });
+  const h = await Hotel.findById(req.valid.params.id);
   if (!h) throw ApiError.notFound('Hotel not found');
-  await audit(req, { action: h.featured ? 'hotel.feature' : 'hotel.unfeature', entityType: 'Hotel', entityId: h._id });
-  ok(res, { id: h._id, featured: h.featured });
+  if (req.valid.body.featured) {
+    const eligible = h.approvalStatus === HOTEL_STATUS.APPROVED
+      && h.isActive
+      && h.vendorActive
+      && h.publiclyVisible !== false
+      && !h.deletedAt;
+    if (!eligible) throw ApiError.conflict('Only approved, active, publicly visible properties can be featured', 'HOTEL_NOT_FEATUREABLE');
+  }
+  const before = { featured: h.featured, featuredOrder: h.featuredOrder };
+  h.featured = req.valid.body.featured;
+  if (h.featured && req.valid.body.order !== undefined) h.featuredOrder = req.valid.body.order;
+  await h.save();
+  await audit(req, { action: h.featured ? 'hotel.feature' : 'hotel.unfeature', entityType: 'Hotel', entityId: h._id, before, after: { featured: h.featured, featuredOrder: h.featuredOrder } });
+  ok(res, { id: h._id, featured: h.featured, featuredOrder: h.featuredOrder });
+});
+export const setPublicVisibility = asyncHandler(async (req, res) => {
+  const h = await Hotel.findById(req.valid.params.id);
+  if (!h || h.deletedAt) throw ApiError.notFound('Hotel not found');
+  const { visible } = req.valid.body;
+  if (visible && (
+    h.approvalStatus !== HOTEL_STATUS.APPROVED
+    || !h.isActive
+    || !h.vendorActive
+  )) {
+    throw ApiError.conflict('Only approved, active properties from active vendors can be made public', 'HOTEL_NOT_PUBLICABLE');
+  }
+  const before = h.publiclyVisible !== false;
+  h.publiclyVisible = visible;
+  if (!visible) h.featured = false;
+  await h.save();
+  await audit(req, {
+    action: visible ? 'hotel.publish' : 'hotel.hide',
+    entityType: 'Hotel',
+    entityId: h._id,
+    before: { publiclyVisible: before },
+    after: { publiclyVisible: visible },
+  });
+  ok(res, { id: h._id, publiclyVisible: h.publiclyVisible, featured: h.featured });
 });
 export const clearReviewFlag = asyncHandler(async (req, res) => {
   const h = await Hotel.findByIdAndUpdate(req.valid.params.id, { $set: { reviewFlag: false } }, { returnDocument: 'after' });

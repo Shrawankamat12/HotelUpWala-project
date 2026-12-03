@@ -50,18 +50,34 @@ export const EDITORIAL_PHOTOS = [
 
 export const ABOUT_EDITORIAL_PHOTO = EDITORIAL_PHOTOS[3];
 
-export function getHeroImages(home) {
-  const sources = [
-    ...(home?.banners || [])
-      .filter((banner) => banner.active === true && banner.placement === 'hero')
-      .map((banner) => banner.image),
-    ...(home?.destinations || []).map((destination) => destination.image),
-    ...(home?.featuredHotels || []).flatMap((hotel) => [
-      hotel.image,
-      ...(Array.isArray(hotel.images) ? hotel.images : [hotel.images]),
-    ]),
-    ...EDITORIAL_PHOTOS.map((photo) => photo.src),
-  ];
+export const DEFAULT_HERO_INTERVAL = 4500;
 
-  return [...new Set(sources.map(customerImageUrl).filter(Boolean))].slice(0, 5);
+export function getHeroSlides(home) {
+  const managedSlides = (home?.banners || [])
+    .filter((banner) => banner.active === true && banner.placement === 'hero')
+    .map((banner) => ({
+      id: banner.id || banner._id || banner.image,
+      title: banner.title,
+      subtitle: banner.subtitle,
+      buttonText: banner.buttonText,
+      linkUrl: banner.linkUrl,
+      image: customerImageUrl(banner.image),
+    }))
+    .filter((slide) => slide.image);
+
+  if (managedSlides.length) return managedSlides;
+
+  return EDITORIAL_PHOTOS.map((photo) => ({
+    id: photo.src,
+    title: 'Find Your Perfect Stay Across India',
+    subtitle: 'Discover beautiful hotels, unforgettable destinations and stays that feel like home.',
+    buttonText: 'Find a Stay',
+    linkUrl: '/hotels',
+    image: photo.src,
+    credit: photo,
+  }));
+}
+
+export function getHeroImages(home) {
+  return getHeroSlides(home).map((slide) => slide.image);
 }

@@ -29,15 +29,42 @@ export function inferAudience(url = '') {
   return 'customer';
 }
 
+function refreshSession(audience) {
+  if (!refreshPromises[audience]) {
+    refreshPromises[audience] = axios
+      .post(`${API_BASE_URL}${REFRESH_ENDPOINTS[audience]}`, {}, { withCredentials: true })
+      .then((res) => {
+        const data = res.data?.data;
+        tokens[audience] = data?.accessToken || null;
+        return data;
+      })
+      .catch((refreshErr) => {
+        tokens[audience] = null;
+        sessionExpiredHandlers[audience]?.(refreshErr);
+        throw refreshErr;
+      })
+      .finally(() => {
+        refreshPromises[audience] = null;
+      });
+  }
+  return refreshPromises[audience];
+}
+
+function setBearerToken(config, token) {
+  config.headers = config.headers || {};
+  if (typeof config.headers.set === 'function') {
+    config.headers.set('Authorization', `Bearer ${token}`);
+  } else {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+}
+
 function attachInterceptors(instance, fixedAudience = null) {
   instance.interceptors.request.use((config) => {
     const aud = fixedAudience || config._audience || inferAudience(config.url || '');
     config._audience = aud;
     const token = tokens[aud];
-    if (token && !config.headers?.Authorization) {
-      config.headers = config.headers || {};
-      config.headers.Authorization = `Bearer ${token}`;
-    }
+    if (token) setBearerToken(config, token);
     return config;
   });
 
@@ -57,27 +84,10 @@ function attachInterceptors(instance, fixedAudience = null) {
       if (status === 401 && original && !original._retry && !isAuthEndpoint) {
         original._retry = true;
         try {
-          if (!refreshPromises[aud]) {
-            refreshPromises[aud] = axios
-              .post(`${API_BASE_URL}${REFRESH_ENDPOINTS[aud]}`, {}, { withCredentials: true })
-              .then((res) => {
-                const newToken = res.data?.data?.accessToken;
-                tokens[aud] = newToken || null;
-                return newToken;
-              })
-              .catch((refreshErr) => {
-                tokens[aud] = null;
-                sessionExpiredHandlers[aud]?.(refreshErr);
-                throw refreshErr;
-              })
-              .finally(() => {
-                refreshPromises[aud] = null;
-              });
-          }
-          const freshToken = await refreshPromises[aud];
+          const data = await refreshSession(aud);
+          const freshToken = data?.accessToken;
           if (freshToken) {
-            original.headers = original.headers || {};
-            original.headers.Authorization = `Bearer ${freshToken}`;
+            setBearerToken(original, freshToken);
             return instance(original);
           }
         } catch (refreshErr) {
@@ -121,12 +131,5 @@ export function apiFor(audience) {
 }
 
 export async function refreshAudienceSession(audience) {
-  const res = await axios.post(
-    `${API_BASE_URL}${REFRESH_ENDPOINTS[audience]}`,
-    {},
-    { withCredentials: true }
-  );
-  const data = res.data?.data;
-  tokens[audience] = data?.accessToken || null;
-  return data;
+  return refreshSession(audience);
 }

@@ -4,7 +4,8 @@ const schema = new mongoose.Schema({
   key: { type: String, required: true, unique: true, lowercase: true }, // lower-cased name used for matching
   state: String,
   country: { type: String, default: 'India' },
-  image: { url: String, publicId: String },
+  description: { type: String, maxlength: 300 },
+  image: { url: String, publicId: String, storage: { type: String, enum: ['cloudinary', 'local'] } },
   popular: { type: Boolean, default: false },
   active: { type: Boolean, default: true },
   order: { type: Number, default: 0 },

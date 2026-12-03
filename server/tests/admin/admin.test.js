@@ -133,6 +133,65 @@ describe('Content management (categories, amenities, coupons, FAQs, CMS pages, b
     expect((await api().get('/api/v1/public/banners?placement=hero')).body.data.length).toBe(1);
     expect((await api().post('/api/v1/admin/cities').set(bearer(a.token)).send({ name: 'Udaipur', state: 'Rajasthan', popular: true })).body.data.key).toBe('udaipur');
   });
+  it('public homepage reflects admin-published layout, destinations, property types, offers and About content', async () => {
+    const admin = await makeAdmin();
+    const headers = bearer(admin.token);
+    const homePage = await api().post('/api/v1/admin/cms-pages').set(headers).send({
+      slug: 'home',
+      title: 'Home',
+      published: true,
+      heroIntervalMs: 6000,
+      sections: [{ key: 'hero', title: 'Hero slider', order: 0, visible: true }, { key: 'offers', title: 'Offers', order: 10, visible: false }],
+    });
+    expect(homePage.status).toBe(201);
+    const aboutPage = await api().post('/api/v1/admin/cms-pages').set(headers).send({
+      slug: 'about',
+      title: 'About HotelUpWala',
+      content: 'A clear way to find stays.',
+      published: true,
+      sections: [{ key: 'story', title: 'Our Story', body: 'Built around real hotel inventory.', visible: true }],
+    });
+    expect(aboutPage.status).toBe(201);
+    const city = await api().post('/api/v1/admin/cities').set(headers).send({ name: 'Dynamic City', description: 'A published destination.', popular: true, order: 2 });
+    expect(city.status).toBe(201);
+    const category = await api().post('/api/v1/admin/categories').set(headers).send({
+      name: 'Managed Hotel Type',
+      match: { field: 'propertyType', value: 'Hotel' },
+      active: true,
+      order: 1,
+    });
+    expect(category.status).toBe(201);
+    const banner = await api().post('/api/v1/admin/banners').set(headers).send({
+      title: 'Managed hero slide',
+      subtitle: 'A current admin message.',
+      placement: 'hero',
+      buttonText: 'Find a stay',
+      linkUrl: '/hotels',
+      active: true,
+      order: 0,
+    });
+    expect(banner.status).toBe(201);
+    const offer = await api().post('/api/v1/admin/coupons').set(headers).send({
+      code: 'HOME2026',
+      title: 'A published booking offer',
+      description: 'Valid offer details.',
+      discountType: 'flat',
+      value: 250,
+      isPublic: true,
+      active: true,
+    });
+    expect(offer.status).toBe(201);
+
+    const response = await api().get('/api/v1/public/home');
+    expect(response.status).toBe(200);
+    expect(response.body.data.heroIntervalMs).toBe(6000);
+    expect(response.body.data.sections.find((section) => section.key === 'offers').visible).toBe(false);
+    expect(response.body.data.destinations.some((destination) => destination.key === 'dynamic city')).toBe(true);
+    expect(response.body.data.categories.some((item) => item.match?.value === 'Hotel')).toBe(true);
+    expect(response.body.data.banners.some((item) => item.title === 'Managed hero slide' && item.buttonText === 'Find a stay')).toBe(true);
+    expect(response.body.data.offers.some((item) => item.code === 'HOME2026')).toBe(true);
+    expect(response.body.data.about.sections.some((section) => section.key === 'story')).toBe(true);
+  });
 });
 
 describe('Settings, broadcast notifications, audit logs, reports', () => {
@@ -190,5 +249,35 @@ describe('Inbox management', () => {
     const upd = await api().patch(`/api/v1/admin/contact-messages/${id}`).set(bearer(a.token)).send({ status: 'resolved', adminNote: 'Replied by email' });
     expect(upd.body.data).toMatchObject({ status: 'resolved', adminNote: 'Replied by email' });
     expect((await api().patch(`/api/v1/admin/contact-messages/${id}`).set(bearer(a.token)).send({ status: 'nonsense' })).status).toBe(400);
+  });
+});
+
+describe('Hotel moderation authentication and actions', () => {
+  it('uses an authenticated admin session for approval and publishing while retaining permission checks', async () => {
+    const admin = await makeAdmin();
+    const vendor = await makeVendor();
+    const { hotel } = await makeHotel(vendor.vendor, {
+      approvalStatus: 'pending',
+      extra: { publiclyVisible: false },
+    });
+    const path = `/api/v1/admin/hotels/${hotel._id}`;
+
+    expect((await api().post(`${path}/approve`)).status).toBe(401);
+    expect((await api().post(`${path}/approve`).set(bearer(vendor.token))).status).toBe(403);
+
+    const approved = await api().post(`${path}/approve`).set(bearer(admin.token));
+    expect(approved.status).toBe(200);
+    expect(approved.body.data.approvalStatus).toBe('approved');
+
+    const published = await api()
+      .patch(`${path}/visibility`)
+      .set(bearer(admin.token))
+      .send({ visible: true });
+    expect(published.status).toBe(200);
+    expect(published.body.data.publiclyVisible).toBe(true);
+
+    const refreshed = await api().get('/api/v1/admin/hotels').set(bearer(admin.token));
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.body.data.some((item) => item._id === String(hotel._id) && item.publiclyVisible)).toBe(true);
   });
 });

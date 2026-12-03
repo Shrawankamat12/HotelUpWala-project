@@ -3,8 +3,9 @@ const schema = new mongoose.Schema(
   {
     title: { type: String, required: true },
     subtitle: String,
-    image: { url: String, publicId: String },
+    image: { url: String, publicId: String, storage: { type: String, enum: ["cloudinary", "local"] } },
     linkUrl: String,
+    buttonText: { type: String, maxlength: 40 },
     placement: {
       type: String,
       enum: ["hero", "offer", "promo", "footer"],

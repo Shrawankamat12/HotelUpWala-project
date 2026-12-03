@@ -5,13 +5,14 @@ import EmptyState from '../../../components/ui/EmptyState.jsx';
 import { PageLoader } from '../../../components/ui/LoadingState.jsx';
 import { extractError, formatDate, inr } from '../../../utils/format.js';
 import { displayValue, getRows, getValue, labelize, rowId } from '../../utils/adminUtils.js';
+import AdminImageUpload from '../AdminImageUpload.jsx';
 
-function ActionButton({ action, row, run }) {
-  return <button className={`admin-row-action ${action.tone || ''}`} key={action.label} onClick={() => run(action, row)} disabled={action.disabled?.(row)}>{action.label}</button>;
+function ActionButton({ action, row, run, busy }) {
+  return <button className={`admin-row-action ${action.tone || ''}`} key={action.label} onClick={() => run(action, row)} disabled={busy || action.disabled?.(row)} aria-busy={busy || undefined}>{action.label}</button>;
 }
 
 export default function AdminResourcePage({
-  title, subtitle, fetcher, columns, actions = [], filters = [], create, edit, headerActions = [], searchable = true,
+  title, subtitle, fetcher, columns, actions = [], filters = [], create, edit, headerActions = [], searchable = true, imageControl,
 }) {
   const [rows, setRows] = useState([]);
   const [query, setQuery] = useState('');
@@ -140,13 +141,32 @@ export default function AdminResourcePage({
               const value = column.render ? column.render(row) : getValue(row, column.key);
               const rendered = column.render ? value : column.currency ? inr(value) : column.date ? formatDate(value) : displayValue(value);
               return <td key={column.key}>{column.status ? <span className={`admin-status status-${String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>{displayValue(value)}</span> : <span className={column.muted ? 'admin-muted' : ''}>{rendered}</span>}</td>;
-            })}{(actions.length > 0 || edit) && <td className="admin-action-cell"><div className="admin-actions">{edit && <button className="admin-row-action" onClick={() => openEdit(row)}>Edit</button>}{actions.map((action) => <ActionButton key={action.label} action={action} row={row} run={runAction} />)}</div>{busyId === rowId(row) && <small className="admin-action-progress">Updating…</small>}</td>}</tr>)}
+            })}{(actions.length > 0 || edit || imageControl) && <td className="admin-action-cell"><div className="admin-actions">{edit && <button className="admin-row-action" onClick={() => openEdit(row)}>Edit</button>}{actions.map((action) => <ActionButton key={action.label} action={action} row={row} run={runAction} busy={busyId === rowId(row)} />)}</div>{imageControl && <AdminImageUpload image={imageControl.getImage(row)} alt={imageControl.alt?.(row) || `${title} image`} onUpload={(file, progress) => imageControl.upload(row, file, progress)} onRemove={() => imageControl.remove(row)} onChanged={() => setRefreshKey((key) => key + 1)} />}{busyId === rowId(row) && <small className="admin-action-progress">Updating…</small>}</td>}</tr>)}
           </tbody></table><div className="admin-pagination"><span>Page {page} of {pagination.totalPages}</span><div><button className="admin-button secondary" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>Previous</button><button className="admin-button secondary" disabled={page >= pagination.totalPages || loading} onClick={() => setPage((value) => value + 1)}>Next</button></div></div></div>
         )}
       </div>
       {dialog && (create || edit) && <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(false); }}><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-create-title">
         <div className="admin-modal-header"><div><span className="admin-eyebrow">{recordToEdit ? 'EDIT RECORD' : 'NEW RECORD'}</span><h2 id="admin-create-title">{recordToEdit ? edit.label || 'Edit record' : create.label || 'Create record'}</h2></div><button className="admin-icon-button" onClick={() => setDialog(false)} aria-label="Close"><X size={19} /></button></div>
-        <form className="admin-form admin-dialog-form" onSubmit={submitCreate}>{formFields.map((field) => <label key={field.name}>{field.label}{field.description && <small className="admin-field-help">{field.description}</small>}{field.type === 'textarea' ? <textarea required={field.required !== false} rows={4} value={form[field.name] ?? ''} onChange={(e) => setForm({ ...form, [field.name]: e.target.value })} placeholder={field.placeholder} /> : field.type === 'select' ? <select required={field.required !== false} value={form[field.name] ?? ''} onChange={(e) => setForm({ ...form, [field.name]: e.target.value })}><option value="">Select…</option>{field.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : <input required={field.required !== false} type={field.type || 'text'} min={field.min} max={field.max} minLength={field.minLength} value={form[field.name] ?? ''} onChange={(e) => setForm({ ...form, [field.name]: field.type === 'number' ? Number(e.target.value) : e.target.value })} placeholder={field.placeholder} />}</label>)}<div className="admin-modal-actions"><button type="button" className="admin-button secondary" onClick={() => { setDialog(false); setRecordToEdit(null); }}>Cancel</button><button type="submit" className="admin-button primary" disabled={saving}>{saving ? 'Saving…' : recordToEdit ? 'Save changes' : 'Create record'}</button></div></form>
+        <form className="admin-form admin-dialog-form" onSubmit={submitCreate}>
+          {formFields.map((field) => (
+            <label key={field.name} className={field.type === 'checkbox' ? 'admin-checkbox-field' : undefined}>
+              {field.label}
+              {field.description && <small className="admin-field-help">{field.description}</small>}
+              {field.type === 'textarea' ? (
+                <textarea required={field.required !== false} rows={4} value={form[field.name] ?? ''} onChange={(e) => setForm({ ...form, [field.name]: e.target.value })} placeholder={field.placeholder} />
+              ) : field.type === 'select' ? (
+                <select required={field.required !== false} value={form[field.name] ?? ''} onChange={(e) => setForm({ ...form, [field.name]: e.target.value })}>
+                  <option value="">Select…</option>{field.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              ) : field.type === 'checkbox' ? (
+                <input type="checkbox" checked={Boolean(form[field.name])} onChange={(e) => setForm({ ...form, [field.name]: e.target.checked })} />
+              ) : (
+                <input required={field.required !== false} type={field.type || 'text'} min={field.min} max={field.max} minLength={field.minLength} value={form[field.name] ?? ''} onChange={(e) => setForm({ ...form, [field.name]: field.type === 'number' && e.target.value !== '' ? Number(e.target.value) : e.target.value })} placeholder={field.placeholder} />
+              )}
+            </label>
+          ))}
+          <div className="admin-modal-actions"><button type="button" className="admin-button secondary" onClick={() => { setDialog(false); setRecordToEdit(null); }}>Cancel</button><button type="submit" className="admin-button primary" disabled={saving}>{saving ? 'Saving…' : recordToEdit ? 'Save changes' : 'Create record'}</button></div>
+        </form>
       </section></div>}
     </section>
   );

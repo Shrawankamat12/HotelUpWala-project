@@ -98,6 +98,7 @@
   font-size: 11px;
   white-space: nowrap;
 }
+.property-type-error { grid-column: 1 / -1; color: #a64c38; font-size: 11px; }
 
 .property-type-control select {
   min-width: 190px;

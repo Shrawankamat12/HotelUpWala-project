@@ -1,4 +1,4 @@
-import { ArrowRight, BadgePercent, ChevronDown, Compass, Handshake, Mail, MapPin, Phone, Search, ShieldCheck } from 'lucide-react';
+import { ArrowRight, BadgePercent, ChevronDown, Compass, Handshake, Mail, MapPin, Phone, Search, ShieldCheck, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -76,7 +76,6 @@ function ContactPage() {
 
 export default function ContentPage({ type }) {
   const [data, setData] = useState(null);
-  const [visual, setVisual] = useState(null);
   const [suppressedOffersCount, setSuppressedOffersCount] = useState(0);
   const [loading, setLoading] = useState(type !== 'contact');
   const [error, setError] = useState('');
@@ -84,21 +83,13 @@ export default function ContentPage({ type }) {
     setLoading(true);
     setError('');
     setSuppressedOffersCount(0);
-    if (type === 'about') {
-      setVisual(ABOUT_EDITORIAL_PHOTO.src);
-      publicApi.home().then((home) => {
-        const candidates = [
-          ...(home?.featuredHotels || []).flatMap((hotel) => [
-            hotel.image,
-            ...(Array.isArray(hotel.images) ? hotel.images : [hotel.images]),
-          ]),
-          ...((home?.destinations || []).map((destination) => destination.image)),
-        ];
-        setVisual(candidates.map(customerImageUrl).find(Boolean) || ABOUT_EDITORIAL_PHOTO.src);
-      }).catch(() => setVisual(ABOUT_EDITORIAL_PHOTO.src));
-    }
     try {
-      const value = await (type === 'faq' ? publicApi.faqs() : type === 'offers' ? publicApi.offers() : publicApi.cms(pageConfig[type].slug));
+      const value = await (
+        type === 'faq' ? publicApi.faqs()
+          : type === 'offers' ? publicApi.offers()
+            : type === 'about' ? publicApi.home().then((home) => home?.about || null)
+              : publicApi.cms(pageConfig[type].slug)
+      );
       if (type === 'offers') {
         const { visible, suppressedCount } = partitionOffers(value);
         setData(visible);
@@ -165,37 +156,63 @@ export default function ContentPage({ type }) {
         <div className="wrap about-hero-grid">
           <div className="about-hero-copy">
             <span className="eyebrow">About HotelUpWala</span>
-            <h1>Thoughtful stays, brought closer.</h1>
-            <p>We help travellers across India discover hotels, compare their choices and complete their bookings with clarity.</p>
+            <h1>{data?.title || 'Thoughtful stays, brought closer.'}</h1>
+            <p>{data?.content || 'We help travellers across India discover hotels, compare their choices and complete their bookings with clarity.'}</p>
           </div>
           <figure className="about-hero-media">
-            {visual && <img src={visual} alt={visual === ABOUT_EDITORIAL_PHOTO.src ? ABOUT_EDITORIAL_PHOTO.title : 'Hotel and destination photograph'} />}
-            {visual === ABOUT_EDITORIAL_PHOTO.src && <figcaption className="about-photo-credit">
+            <img
+              src={customerImageUrl(data?.image) || ABOUT_EDITORIAL_PHOTO.src}
+              alt={data?.image ? 'HotelUpWala story' : ABOUT_EDITORIAL_PHOTO.title}
+            />
+            {!data?.image && <figcaption className="about-photo-credit">
               Photo: <a href={ABOUT_EDITORIAL_PHOTO.source} target="_blank" rel="noreferrer">{ABOUT_EDITORIAL_PHOTO.artist}</a>
               {' · '}<a href={ABOUT_EDITORIAL_PHOTO.licenseUrl} target="_blank" rel="noreferrer">{ABOUT_EDITORIAL_PHOTO.license}</a>
             </figcaption>}
           </figure>
         </div>
       </section>
-      <section className="page-section wrap about-story">
-        <div><span className="eyebrow">Our story</span><h2>Making hotel discovery feel simpler</h2></div>
-        <p>HotelUpWala brings hotel details, availability and booking tools into one customer experience. The platform is designed to help people explore destinations and choose stays that suit their trip, with information sourced from hotel partners and the platform’s live inventory.</p>
-      </section>
-      <section className="page-section section-wash">
-        <div className="wrap about-values">
-          <article><span className="eyebrow">Our mission</span><h2>Make every stay easier to find</h2><p>Present useful hotel information and straightforward booking steps so travellers can make informed decisions.</p></article>
-          <article><span className="eyebrow">Our vision</span><h2>Be a trusted travel stay companion</h2><p>Build a clear, responsive platform that connects travellers with hotel partners across India.</p></article>
-        </div>
-      </section>
-      <section className="page-section wrap">
-        <div className="section-heading"><div><span className="eyebrow">Why choose us</span><h2>Built around the booking journey</h2></div></div>
-        <div className="about-feature-grid">
-          <article><span className="about-feature-icon"><Search size={20} /></span><h3>Easy Hotel Discovery</h3><p>Search destinations, dates and property types in one focused flow.</p></article>
-          <article><span className="about-feature-icon"><Handshake size={20} /></span><h3>Trusted Hotel Partners</h3><p>Explore stays managed through the HotelUpWala hotel partner network.</p></article>
-          <article><span className="about-feature-icon"><ShieldCheck size={20} /></span><h3>Simple Booking Experience</h3><p>Move from hotel details and room selection through checkout with clear steps.</p></article>
-          <article><span className="about-feature-icon"><Compass size={20} /></span><h3>Destinations Across India</h3><p>Discover stays in cities and destinations published through live platform data.</p></article>
-        </div>
-      </section>
+      {(() => {
+        const sections = (data?.sections || []).filter((section) => section.visible !== false);
+        const byKey = (key) => sections.find((section) => section.key === key);
+        const story = byKey('story');
+        const mission = byKey('mission');
+        const vision = byKey('vision');
+        const why = byKey('why');
+        const features = sections.filter((section) => section.key?.startsWith('feature-'));
+        const hasConfiguredFeatures = (data?.sections || []).some((section) => section.key?.startsWith('feature-'));
+        const featureIcons = { discovery: Search, partners: Handshake, booking: ShieldCheck, destinations: Compass };
+        const defaults = [
+          { key: 'discovery', title: 'Easy Hotel Discovery', body: 'Search destinations, dates and property types in one focused flow.' },
+          { key: 'partners', title: 'Trusted Hotel Partners', body: 'Explore stays managed through the HotelUpWala hotel partner network.' },
+          { key: 'booking', title: 'Simple Booking Experience', body: 'Move from hotel details and room selection through checkout with clear steps.' },
+          { key: 'destinations', title: 'Destinations Across India', body: 'Discover stays in cities and destinations published through live platform data.' },
+        ];
+        const visibleFeatures = hasConfiguredFeatures ? features : defaults;
+        return (
+          <>
+            <section className="page-section wrap about-story">
+              <div><span className="eyebrow">Our story</span><h2>{story?.title || 'Making hotel discovery feel simpler'}</h2></div>
+              <p>{story?.body || 'HotelUpWala brings hotel details, availability and booking tools into one customer experience. The platform is designed to help people explore destinations and choose stays that suit their trip, with information sourced from hotel partners and the platform’s live inventory.'}</p>
+            </section>
+            <section className="page-section section-wash">
+              <div className="wrap about-values">
+                <article><span className="eyebrow">Our mission</span><h2>{mission?.title || 'Make every stay easier to find'}</h2><p>{mission?.body || 'Present useful hotel information and straightforward booking steps so travellers can make informed decisions.'}</p></article>
+                <article><span className="eyebrow">Our vision</span><h2>{vision?.title || 'Be a trusted travel stay companion'}</h2><p>{vision?.body || 'Build a clear, responsive platform that connects travellers with hotel partners across India.'}</p></article>
+              </div>
+            </section>
+            <section className="page-section wrap">
+              <div className="section-heading"><div><span className="eyebrow">Why choose us</span><h2>{why?.title || 'Built around the booking journey'}</h2>{why?.body && <p>{why.body}</p>}</div></div>
+              <div className="about-feature-grid">
+                {visibleFeatures.map((feature) => {
+                  const key = feature.key.replace(/^feature-/, '');
+                  const Icon = featureIcons[feature.icon || key] || Sparkles;
+                  return <article key={feature.key}><span className="about-feature-icon"><Icon size={20} /></span><h3>{feature.title}</h3><p>{feature.body}</p></article>;
+                })}
+              </div>
+            </section>
+          </>
+        );
+      })()}
     </article>
   );
 

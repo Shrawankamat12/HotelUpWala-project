@@ -8,6 +8,7 @@ import { CouponsPage } from '../pages/CouponsPage.jsx';
 import { CustomersPage } from '../pages/CustomersPage.jsx';
 import DashboardPage from '../pages/DashboardPage.jsx';
 import { HotelsPage } from '../pages/HotelsPage.jsx';
+import { HomepageManagementPage } from '../pages/HomepageManagementPage.jsx';
 import { InboxPage } from '../pages/InboxPage.jsx';
 import { LedgerPage } from '../pages/LedgerPage.jsx';
 import { PaymentsPage } from '../pages/PaymentsPage.jsx';
@@ -36,6 +37,7 @@ const AdminRoutes = [
       { path: 'reviews', element: <ReviewsPage /> },
       { path: 'inbox', element: <InboxPage /> },
       { path: 'catalogue', element: <CataloguePage /> },
+      { path: 'homepage', element: <HomepageManagementPage /> },
       { path: 'coupons', element: <CouponsPage /> },
       { path: 'settings', element: <SettingsPage /> },
       { path: 'audit', element: <AuditPage /> },

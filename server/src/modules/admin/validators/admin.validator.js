@@ -55,4 +55,5 @@ export const hotelList = c.pageQuery.extend({
   featured: c.boolish.optional(),
   reviewFlag: c.boolish.optional(),
 });
-export const featureBody = z.object({ featured: z.boolean() });
+export const featureBody = z.object({ featured: z.boolean(), order: z.number().int().min(0).optional() }).strict();
+export const visibilityBody = z.object({ visible: z.boolean() });

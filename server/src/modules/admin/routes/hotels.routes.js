@@ -13,5 +13,6 @@ r.post('/:id/reject', ...adminGuard('hotels.manage'), validate({ params: idParam
 r.post('/:id/suspend', ...adminGuard('hotels.manage'), validate({ params: idParam, body: v.reasonBody }), c.suspend);
 r.post('/:id/reactivate', ...adminGuard('hotels.manage'), validate({ params: idParam }), c.reactivate);
 r.patch('/:id/featured', ...adminGuard('hotels.manage'), validate({ params: idParam, body: v.featureBody }), c.feature);
+r.patch('/:id/visibility', ...adminGuard('hotels.manage'), validate({ params: idParam, body: v.visibilityBody }), c.setPublicVisibility);
 r.post('/:id/clear-review-flag', ...adminGuard('hotels.manage'), validate({ params: idParam }), c.clearReviewFlag);
 export default r;

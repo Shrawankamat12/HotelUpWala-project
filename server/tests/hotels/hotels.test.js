@@ -78,6 +78,27 @@ describe('Property approval workflow and public visibility', () => {
     await api().post(`/api/v1/admin/hotels/${live._id}/suspend`).set(bearer(a.token)).send({ reason: 'Safety complaint' });
     expect((await api().get('/api/v1/hotels?city=visibleville')).body.meta.total).toBe(1);
   });
+  it('admin visibility and featured ordering control public homepage eligibility', async () => {
+    const vendor = await makeVendor();
+    const admin = await makeAdmin();
+    const { hotel: first } = await makeHotel(vendor.vendor, { city: 'Homepage Order' });
+    const { hotel: second } = await makeHotel(vendor.vendor, { city: 'Homepage Order' });
+    const { hotel: pending } = await makeHotel(vendor.vendor, { city: 'Homepage Order', approvalStatus: 'pending' });
+
+    expect((await api().patch(`/api/v1/admin/hotels/${pending._id}/featured`).set(bearer(admin.token)).send({ featured: true, order: 0 })).status).toBe(409);
+    expect((await api().patch(`/api/v1/admin/hotels/${first._id}/featured`).set(bearer(admin.token)).send({ featured: true, order: 20 })).status).toBe(200);
+    expect((await api().patch(`/api/v1/admin/hotels/${second._id}/featured`).set(bearer(admin.token)).send({ featured: true, order: 5 })).body.data.featuredOrder).toBe(5);
+
+    const homepage = await api().get('/api/v1/public/home');
+    const featuredIds = homepage.body.data.featuredHotels.map((hotel) => hotel.id);
+    expect(featuredIds.indexOf(String(second._id))).toBeLessThan(featuredIds.indexOf(String(first._id)));
+
+    expect((await api().patch(`/api/v1/admin/hotels/${second._id}/visibility`).set(bearer(admin.token)).send({ visible: false })).status).toBe(200);
+    const afterHide = await api().get('/api/v1/public/home');
+    expect(afterHide.body.data.featuredHotels.some((hotel) => hotel.id === String(second._id))).toBe(false);
+    expect((await api().get('/api/v1/hotels?city=homepage%20order')).body.data.some((hotel) => hotel.id === String(second._id))).toBe(false);
+    expect((await api().patch(`/api/v1/admin/hotels/${second._id}/featured`).set(bearer(admin.token)).send({ featured: true })).status).toBe(409);
+  });
   it('public responses never expose private contact data, KYC or vendor contacts', async () => {
     const v = await makeVendor();
     const { hotel } = await makeHotel(v.vendor, { city: 'Privacyville', extra: { contact: { phone: '9999999999', email: 'secret@owner.com' } } });

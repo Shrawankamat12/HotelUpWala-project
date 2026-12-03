@@ -1,7 +1,6 @@
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { PROPERTY_TYPES } from '../../utils/constants.js';
 import { extractError } from '../../utils/format.js';
 import { publicApi } from '../../services/publicService.js';
 import HotelCard from '../../components/ui/HotelCard.jsx';
@@ -17,6 +16,8 @@ export default function HotelsPage() {
   const [result, setResult] = useState({ items: [], meta: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [propertyTypes, setPropertyTypes] = useState([]);
+  const [propertyTypesError, setPropertyTypesError] = useState('');
   const queryString = params.toString();
   const sanitizedQueryString = useMemo(
     () => new URLSearchParams(sanitizeHotelSearchParams(new URLSearchParams(queryString))).toString(),
@@ -45,6 +46,27 @@ export default function HotelsPage() {
   useEffect(() => {
     loadHotels();
   }, [loadHotels]);
+
+  useEffect(() => {
+    let active = true;
+    publicApi.categories()
+      .then((categories) => {
+        if (!active) return;
+        setPropertyTypesError('');
+        const values = new Map();
+        (Array.isArray(categories) ? categories : [])
+          .filter((category) => category.match?.field === 'propertyType' && category.match.value)
+          .forEach((category) => values.set(category.match.value, category.name));
+        setPropertyTypes(Array.from(values, ([value, label]) => ({ value, label })));
+      })
+      .catch((categoryError) => {
+        if (active) {
+          setPropertyTypes([]);
+          setPropertyTypesError(extractError(categoryError, 'Property type filters are currently unavailable.'));
+        }
+      });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (sanitizedQueryString !== queryString) {
@@ -99,12 +121,14 @@ export default function HotelsPage() {
         <label className="property-type-control">
           Property type
           <select
-            value={PROPERTY_TYPES.includes(filters.propertyType) ? filters.propertyType : ''}
+            value={filters.propertyType || ''}
             onChange={(event) => setPropertyType(event.target.value)}
           >
             <option value="">All property types</option>
-            {PROPERTY_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+            {filters.propertyType && !propertyTypes.some((type) => type.value === filters.propertyType) && <option value={filters.propertyType}>{filters.propertyType} (selected)</option>}
+            {propertyTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
           </select>
+          {propertyTypesError && <small className="property-type-error" role="status">{propertyTypesError}</small>}
         </label>
         <label className="sort-control">
           Sort by

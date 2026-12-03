@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity, Banknote, Building2, ChevronLeft, ChevronRight, CircleHelp,
-  ClipboardList, CreditCard, FileBarChart, FileText, Hotel, KeyRound, LayoutDashboard,
+  ClipboardList, CreditCard, FileBarChart, FileText, Hotel, KeyRound, LayoutDashboard, PanelsTopLeft,
   LogOut, Menu, MessageSquare, Settings, ShieldCheck, TicketPercent, Users, Wallet, X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -37,6 +37,7 @@ const groups = [
   {
     title: 'Platform',
     links: [
+      ['/homepage', 'Homepage management', PanelsTopLeft, 'content.manage'],
       ['/catalogue', 'Master data & CMS', FileText, 'content.manage'],
       ['/coupons', 'Coupons', TicketPercent, 'coupons.manage'],
       ['/settings', 'Settings', Settings, 'settings.manage'],

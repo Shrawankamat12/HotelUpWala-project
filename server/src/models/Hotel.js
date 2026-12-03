@@ -115,7 +115,9 @@ const hotelSchema = new mongoose.Schema(
     approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     reviewFlag: { type: Boolean, default: false }, 
     featured: { type: Boolean, default: false },
+    featuredOrder: { type: Number, min: 0, default: 0 },
     isActive: { type: Boolean, default: true }, 
+    publiclyVisible: { type: Boolean, default: true },
     vendorActive: { type: Boolean, default: false },
     deletedAt: Date,
     startingPrice: { type: Number, default: 0 }, // denormalised min active-room base price (search without dates)
@@ -168,6 +170,7 @@ hotelSchema.statics.publicFilter = () => ({
   approvalStatus: HOTEL_STATUS.APPROVED,
   isActive: true,
   vendorActive: true,
+  publiclyVisible: { $ne: false },
   deletedAt: null,
 });
 hotelSchema.set("toJSON", {

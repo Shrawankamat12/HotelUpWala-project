@@ -32,43 +32,67 @@ async function categoryList() {
   return Promise.all(cats.map(async (c) => {
     const m = c.match || { field: 'category' };
     const f = m.field === 'coupleFriendly' ? { coupleFriendly: true } : m.field === 'propertyType' ? { propertyType: m.value } : { category: c._id };
-    return { id: c._id, name: c.name, slug: c.slug, icon: c.icon, image: c.image?.url, hotels: await Hotel.countDocuments({ ...base, ...f }) };
+    return { id: c._id, name: c.name, slug: c.slug, icon: c.icon, image: c.image?.url, description: c.description, match: m, hotels: await Hotel.countDocuments({ ...base, ...f }) };
   }));
 }
 export const categories = asyncHandler(async (_req, res) => ok(res, await categoryList()));
 export const amenities = asyncHandler(async (_req, res) => ok(res, await Amenity.find({ active: true }).sort({ order: 1 }).select('name slug icon group filterable').lean()));
-export const offers = asyncHandler(async (_req, res) => {
-  const now = new Date();
-  const list = await Coupon.find({ active: true, isPublic: true, $and: [{ $or: [{ validFrom: null }, { validFrom: { $lte: now } }] }, { $or: [{ validTill: null }, { validTill: { $gte: now } }] }] }).select('code title description discountType value maxDiscount minBookingAmount validTill firstBookingOnly weekendOnly').lean();
-  ok(res, list);
-});
+const activeOffers = (now) => Coupon.find({
+  active: true,
+  isPublic: true,
+  $and: [
+    { $or: [{ validFrom: null }, { validFrom: { $lte: now } }] },
+    { $or: [{ validTill: null }, { validTill: { $gte: now } }] },
+  ],
+}).select('code title description discountType value maxDiscount minBookingAmount validTill firstBookingOnly weekendOnly').lean();
+export const offers = asyncHandler(async (_req, res) => ok(res, await activeOffers(new Date())));
 export const faqs = asyncHandler(async (_req, res) => ok(res, await Faq.find({ active: true }).sort({ category: 1, order: 1 }).select('question answer category').lean()));
 export const cms = asyncHandler(async (req, res) => {
   const p = await CMSPage.findOne({ slug: req.valid.params.slug.toLowerCase(), published: true }).select('-updatedBy').lean();
   if (!p) throw ApiError.notFound('Page not found');
-  ok(res, p);
+  ok(res, { ...p, image: p.image?.url ? { url: p.image.url } : undefined });
 });
 export const banners = asyncHandler(async (req, res) => {
   const now = new Date();
   ok(res, await Banner.find({ active: true, ...(req.valid.query.placement ? { placement: req.valid.query.placement } : {}), $and: [{ $or: [{ startsAt: null }, { startsAt: { $lte: now } }] }, { $or: [{ endsAt: null }, { endsAt: { $gte: now } }] }] }).sort({ order: 1 }).lean());
 });
 
-/** Homepage payload: everything the static home page needed, now from the database. */
+/** Homepage payload contains only currently publishable platform content and public hotel data. */
 export const home = asyncHandler(async (_req, res) => {
   const now = new Date();
-  const [featured, cityList, cats, banner, page, reviews] = await Promise.all([
-    Hotel.find({ ...Hotel.publicFilter(), featured: true }).sort({ averageRating: -1 }).limit(6).populate('category', 'name slug').populate('amenities', 'name').lean(),
+  const [featured, cityList, cats, banners, page, about, reviews, offerList] = await Promise.all([
+    Hotel.find({ ...Hotel.publicFilter(), featured: true }).sort({ featuredOrder: 1, averageRating: -1 }).limit(6).populate('category', 'name slug').populate('amenities', 'name').lean(),
     City.find({ active: true, popular: true }).sort({ order: 1 }).limit(8).lean(),
     categoryList(),
-    Banner.find({ active: true, $and: [{ $or: [{ startsAt: null }, { startsAt: { $lte: now } }] }, { $or: [{ endsAt: null }, { endsAt: { $gte: now } }] }] }).sort({ order: 1 }).limit(10).lean(),
+    Banner.find({ active: true, $and: [{ $or: [{ startsAt: null }, { startsAt: { $lte: now } }] }, { $or: [{ endsAt: null }, { endsAt: { $gte: now } }] }] }).sort({ order: 1 }).limit(30).lean(),
     CMSPage.findOne({ slug: 'home', published: true }).lean(),
+    CMSPage.findOne({ slug: 'about', published: true }).select('-updatedBy').lean(),
     Review.find({ status: 'approved', rating: { $gte: 4 } }).sort({ createdAt: -1 }).limit(6).populate('customerId', 'name').lean(),
+    activeOffers(now),
   ]);
   const counts = await cityCounts();
   ok(res, {
     featuredHotels: featured.map((h) => hotels.hotelCard(h)),
-    destinations: cityList.map((c) => ({ id: c._id, name: c.name, image: c.image?.url, hotels: counts.get(c.key)?.hotels || 0, startingPrice: counts.get(c.key)?.from || null })),
-    categories: cats, banners: banner, sections: page?.sections || [],
+    destinations: cityList.map((c) => ({ id: c._id, name: c.name, key: c.key, description: c.description, image: c.image?.url, hotels: counts.get(c.key)?.hotels || 0, startingPrice: counts.get(c.key)?.from || null })),
+    categories: cats,
+    banners: banners.map((b) => ({
+      id: b._id,
+      title: b.title,
+      subtitle: b.subtitle,
+      buttonText: b.buttonText,
+      linkUrl: b.linkUrl,
+      placement: b.placement,
+      couponCode: b.couponCode,
+      image: b.image?.url,
+      startsAt: b.startsAt,
+      endsAt: b.endsAt,
+      order: b.order,
+      active: b.active,
+    })),
+    sections: page?.sections || [],
+    heroIntervalMs: page?.heroIntervalMs || 4500,
+    offers: offerList,
+    about: about ? { title: about.title, content: about.content, image: about.image?.url ? { url: about.image.url } : undefined, sections: about.sections || [] } : null,
     testimonials: reviews.map((r) => ({ id: r.id || r._id, name: r.customerId?.name, rating: r.rating, comment: r.comment, verifiedStay: r.verifiedStay })),
   });
 });

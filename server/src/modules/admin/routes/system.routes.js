@@ -19,14 +19,17 @@ const mount = (path, h, perm, key, { image = false } = {}) => {
   r.post(`/${path}`, ...g, validate({ body: s.create }), h.create);
   r.patch(`/${path}/:id`, ...g, validate({ params: idParam, body: s.update }), h.update);
   r.delete(`/${path}/:id`, ...g, validate({ params: idParam }), h.remove);
-  if (image) r.post(`/${path}/:id/image`, ...g, validate({ params: idParam }), ...uploadImage('image'), requireFiles, h.image);
+  if (image) {
+    r.post(`/${path}/:id/image`, ...g, validate({ params: idParam }), ...uploadImage('image'), requireFiles, h.image);
+    r.delete(`/${path}/:id/image`, ...g, validate({ params: idParam }), h.removeImage);
+  }
 };
 mount('categories', content.categories, 'content.manage', 'category', { image: true });
 mount('amenities', content.amenities, 'content.manage', 'amenity');
 mount('cities', content.cities, 'content.manage', 'city', { image: true });
 mount('banners', content.banners, 'content.manage', 'banner', { image: true });
 mount('faqs', content.faqs, 'content.manage', 'faq');
-mount('cms-pages', content.cms, 'content.manage', 'cms');
+mount('cms-pages', content.cms, 'content.manage', 'cms', { image: true });
 mount('coupons', content.coupons, 'coupons.manage', 'coupon');
 
 // ---- reviews moderation
