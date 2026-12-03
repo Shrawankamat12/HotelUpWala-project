@@ -84,7 +84,16 @@ env.vendorClientOrigins = [...new Set(env.vendorClientOrigins)];
 if (env.NODE_ENV === 'development' && !env.vendorClientOrigins.length) {
   env.vendorClientOrigins.push('http://localhost:5174');
 }
-env.clientOrigins = [...new Set([...env.customerClientOrigins, ...env.vendorClientOrigins])];
+env.clientOrigins = [...new Set([
+  'https://www.hotelupwala.com',
+  'https://hotelupwala.com',
+  'https://upwalaextranet.com',
+  'https://www.upwalaextranet.com',
+  'http://localhost:5173',
+  'http://localhost:5174',
+  ...env.customerClientOrigins,
+  ...env.vendorClientOrigins,
+])];
 env.cloudinaryConfigured = Boolean(env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET);
 env.razorpayConfigured = Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET);
 
