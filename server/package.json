@@ -9,6 +9,7 @@
     "seed": "node src/seeds/index.js",
     "seed:reset": "node src/seeds/index.js --reset",
     "create-admin": "node src/seeds/createAdmin.js",
+    "setup:super-admin": "node src/seeds/setupSuperAdmin.js",
     "test": "vitest run",
     "test:watch": "vitest"
   },
