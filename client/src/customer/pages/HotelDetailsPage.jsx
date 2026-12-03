@@ -5,7 +5,8 @@ import toast from 'react-hot-toast';
 import { publicApi } from '../../services/publicService.js';
 import { customerService } from '../../services/customerService.js';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { addDays, extractError, inr, resolveMediaUrl, todayISO } from '../../utils/format.js';
+import { addDays, extractError, inr, todayISO } from '../../utils/format.js';
+import { customerImageUrl } from '../utils/media.js';
 import ErrorState from '../../components/ui/ErrorState.jsx';
 import { PageLoader } from '../../components/ui/LoadingState.jsx';
 import StarRating from '../../components/ui/StarRating.jsx';
@@ -105,7 +106,7 @@ export default function HotelDetailPage() {
   if (loading) return <PageLoader message="Opening the details of this stay..." />;
   if (error) return <section className="wrap page-section"><Link className="subtle-link" to="/hotels"><ArrowLeft size={16} /> Back to stays</Link><ErrorState message={error} onRetry={load} /></section>;
 
-  const images = (hotel.images || []).map((image) => typeof image === 'string' ? image : image.url).filter(Boolean);
+  const images = (hotel.images || []).map(customerImageUrl).filter(Boolean);
   const address = hotel.address ? [hotel.address.line1, hotel.address.line2, hotel.address.locality, hotel.city, hotel.state, hotel.postalCode].filter(Boolean).join(', ') : [hotel.city, hotel.state].filter(Boolean).join(', ');
 
   return (
@@ -123,7 +124,7 @@ export default function HotelDetailPage() {
         </div>
       </div>
       {images.length > 0 ? <div className={`detail-gallery gallery-count-${Math.min(images.length, 5)}`}>
-        {images.slice(0, 5).map((image, index) => <img key={`${image}-${index}`} src={resolveMediaUrl(image)} alt={`${hotel.hotelName} view ${index + 1}`} onClick={() => setLightboxSrc(resolveMediaUrl(image))} style={{ cursor: 'pointer' }} />)}
+        {images.slice(0, 5).map((image, index) => <img key={`${image}-${index}`} src={image} alt={`${hotel.hotelName} view ${index + 1}`} onClick={() => setLightboxSrc(image)} style={{ cursor: 'pointer' }} />)}
       </div> : <div className="detail-gallery-empty"><span>HotelUpWala</span><p>More photographs coming soon</p></div>}
       {lightboxSrc && (
         <div

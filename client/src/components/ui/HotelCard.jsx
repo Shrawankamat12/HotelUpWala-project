@@ -1,15 +1,16 @@
 import { ArrowUpRight, MapPin, Star } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { inr, resolveMediaUrl } from '../../utils/format.js';
+import { inr } from '../../utils/format.js';
+import { customerImageUrl } from '../../customer/utils/media.js';
 
 export default function HotelCard({ hotel }) {
   const id = hotel.slug || hotel.id || hotel._id;
-  const image = hotel.image || hotel.images?.[0];
+  const image = customerImageUrl(hotel.image || hotel.images?.[0]);
   const price = hotel.pricePerNight ?? hotel.startingPrice;
   return (
     <article className="hotel-card">
       <Link to={`/hotels/${id}`} className={`hotel-card-image ${image ? '' : 'image-empty'}`} aria-label={`View ${hotel.hotelName}`}>
-        {image ? <img src={resolveMediaUrl(image)} alt={hotel.hotelName} loading="lazy" /> : <span className="image-monogram">HU</span>}
+        {image ? <img src={image} alt={hotel.hotelName} loading="lazy" /> : <span className="image-monogram">HU</span>}
         {hotel.featured && <span className="image-badge">Guest favourite</span>}
       </Link>
       <div className="hotel-card-body">

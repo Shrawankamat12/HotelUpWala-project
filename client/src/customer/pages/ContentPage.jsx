@@ -1,9 +1,12 @@
-import { ArrowRight, BadgePercent, ChevronDown, Mail, MapPin, Phone } from 'lucide-react';
+import { ArrowRight, BadgePercent, ChevronDown, Compass, Handshake, Mail, MapPin, Phone, Search, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { publicApi } from '../../services/publicService.js';
 import { extractError } from '../../utils/format.js';
+import { customerImageUrl } from '../utils/media.js';
+import { ABOUT_EDITORIAL_PHOTO } from '../utils/heroImages.js';
+import { partitionOffers } from '../utils/offers.js';
 import { contactSchema } from '../../validations/schemas.js';
 import ErrorState from '../../components/ui/ErrorState.jsx';
 import { PageLoader } from '../../components/ui/LoadingState.jsx';
@@ -73,16 +76,39 @@ function ContactPage() {
 
 export default function ContentPage({ type }) {
   const [data, setData] = useState(null);
+  const [visual, setVisual] = useState(null);
+  const [suppressedOffersCount, setSuppressedOffersCount] = useState(0);
   const [loading, setLoading] = useState(type !== 'contact');
   const [error, setError] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
+    setSuppressedOffersCount(0);
+    if (type === 'about') {
+      setVisual(ABOUT_EDITORIAL_PHOTO.src);
+      publicApi.home().then((home) => {
+        const candidates = [
+          ...(home?.featuredHotels || []).flatMap((hotel) => [
+            hotel.image,
+            ...(Array.isArray(hotel.images) ? hotel.images : [hotel.images]),
+          ]),
+          ...((home?.destinations || []).map((destination) => destination.image)),
+        ];
+        setVisual(candidates.map(customerImageUrl).find(Boolean) || ABOUT_EDITORIAL_PHOTO.src);
+      }).catch(() => setVisual(ABOUT_EDITORIAL_PHOTO.src));
+    }
     try {
       const value = await (type === 'faq' ? publicApi.faqs() : type === 'offers' ? publicApi.offers() : publicApi.cms(pageConfig[type].slug));
-      setData(value);
+      if (type === 'offers') {
+        const { visible, suppressedCount } = partitionOffers(value);
+        setData(visible);
+        setSuppressedOffersCount(suppressedCount);
+      } else {
+        setData(value);
+      }
     } catch (err) {
-      setError(extractError(err, 'We could not load this page.'));
+      if (type === 'about') setData(null);
+      else setError(extractError(err, 'We could not load this page.'));
     } finally {
       setLoading(false);
     }
@@ -100,8 +126,78 @@ export default function ContentPage({ type }) {
 
   if (type === 'offers') return <section className="page-section wrap">
     <div className="content-hero"><span className="eyebrow">Thoughtful little extras</span><h1>Offers for your next escape.</h1><p>Explore current offers published by HotelUpWala.</p></div>
-    {data?.length ? <div className="offers-grid">{data.map((offer) => <article className="offer-card" key={offer.code}><span className="offer-glyph"><BadgePercent size={21} /></span><span className="eyebrow">{offer.weekendOnly ? 'Weekend offer' : 'A little extra'}</span><h2>{offer.title}</h2><p>{offer.description}</p><div className="offer-code"><span>Use code</span><b>{offer.code}</b><button type="button" onClick={() => { navigator.clipboard?.writeText(offer.code).then(() => toast.success('Offer code copied.')).catch(() => toast.error('Could not copy the code.')); }}>Copy code</button></div>{offer.validTill && <small>Valid through {new Date(offer.validTill).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}</small>}</article>)}</div> : <div className="content-unavailable"><h2>There are no current offers.</h2><p>Come back soon for something special.</p></div>}
+    {suppressedOffersCount > 0 && data?.length > 0 && <p className="offers-suppressed-note" role="status">Some current offers are unavailable. Please check back soon.</p>}
+    {data?.length ? (
+      <div className="offers-grid">
+        {data.map((offer) => (
+          <article className="offer-card" key={offer.code}>
+            <span className="offer-glyph"><BadgePercent size={21} /></span>
+            <span className="eyebrow">{offer.weekendOnly ? 'Weekend offer' : 'A little extra'}</span>
+            <h2>{offer.title}</h2>
+            <p>{offer.description}</p>
+            <div className="offer-code">
+              <span>Use code</span><b>{offer.code}</b>
+              <button type="button" onClick={() => { navigator.clipboard?.writeText(offer.code).then(() => toast.success('Offer code copied.')).catch(() => toast.error('Could not copy the code.')); }}>Copy code</button>
+            </div>
+            {offer.validTill && <small>Valid through {new Date(offer.validTill).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}</small>}
+            <Link className="huw-btn line offer-explore-link" to="/hotels">Explore Hotels <ArrowRight size={15} /></Link>
+          </article>
+        ))}
+      </div>
+    ) : suppressedOffersCount > 0 ? (
+      <div className="content-unavailable">
+        <h2>No offers to show right now.</h2>
+        <p>Please check back soon for the latest offers.</p>
+        <Link className="huw-btn line" to="/hotels">Explore Hotels <ArrowRight size={15} /></Link>
+      </div>
+    ) : (
+      <div className="content-unavailable">
+        <h2>There are no current offers.</h2>
+        <p>Come back soon for something special.</p>
+        <Link className="huw-btn line" to="/hotels">Explore Hotels <ArrowRight size={15} /></Link>
+      </div>
+    )}
   </section>;
+
+  if (type === 'about') return (
+    <article className="about-page">
+      <section className="about-hero page-section">
+        <div className="wrap about-hero-grid">
+          <div className="about-hero-copy">
+            <span className="eyebrow">About HotelUpWala</span>
+            <h1>Thoughtful stays, brought closer.</h1>
+            <p>We help travellers across India discover hotels, compare their choices and complete their bookings with clarity.</p>
+          </div>
+          <figure className="about-hero-media">
+            {visual && <img src={visual} alt={visual === ABOUT_EDITORIAL_PHOTO.src ? ABOUT_EDITORIAL_PHOTO.title : 'Hotel and destination photograph'} />}
+            {visual === ABOUT_EDITORIAL_PHOTO.src && <figcaption className="about-photo-credit">
+              Photo: <a href={ABOUT_EDITORIAL_PHOTO.source} target="_blank" rel="noreferrer">{ABOUT_EDITORIAL_PHOTO.artist}</a>
+              {' · '}<a href={ABOUT_EDITORIAL_PHOTO.licenseUrl} target="_blank" rel="noreferrer">{ABOUT_EDITORIAL_PHOTO.license}</a>
+            </figcaption>}
+          </figure>
+        </div>
+      </section>
+      <section className="page-section wrap about-story">
+        <div><span className="eyebrow">Our story</span><h2>Making hotel discovery feel simpler</h2></div>
+        <p>HotelUpWala brings hotel details, availability and booking tools into one customer experience. The platform is designed to help people explore destinations and choose stays that suit their trip, with information sourced from hotel partners and the platform’s live inventory.</p>
+      </section>
+      <section className="page-section section-wash">
+        <div className="wrap about-values">
+          <article><span className="eyebrow">Our mission</span><h2>Make every stay easier to find</h2><p>Present useful hotel information and straightforward booking steps so travellers can make informed decisions.</p></article>
+          <article><span className="eyebrow">Our vision</span><h2>Be a trusted travel stay companion</h2><p>Build a clear, responsive platform that connects travellers with hotel partners across India.</p></article>
+        </div>
+      </section>
+      <section className="page-section wrap">
+        <div className="section-heading"><div><span className="eyebrow">Why choose us</span><h2>Built around the booking journey</h2></div></div>
+        <div className="about-feature-grid">
+          <article><span className="about-feature-icon"><Search size={20} /></span><h3>Easy Hotel Discovery</h3><p>Search destinations, dates and property types in one focused flow.</p></article>
+          <article><span className="about-feature-icon"><Handshake size={20} /></span><h3>Trusted Hotel Partners</h3><p>Explore stays managed through the HotelUpWala hotel partner network.</p></article>
+          <article><span className="about-feature-icon"><ShieldCheck size={20} /></span><h3>Simple Booking Experience</h3><p>Move from hotel details and room selection through checkout with clear steps.</p></article>
+          <article><span className="about-feature-icon"><Compass size={20} /></span><h3>Destinations Across India</h3><p>Discover stays in cities and destinations published through live platform data.</p></article>
+        </div>
+      </section>
+    </article>
+  );
 
   const config = pageConfig[type];
   return <section className="page-section wrap">

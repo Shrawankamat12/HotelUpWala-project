@@ -28,6 +28,16 @@
   font-size: 13px;
 }
 
+.listing-search {
+  margin: 0 0 24px;
+}
+
+.listing-search .search-panel {
+  margin-top: 0;
+  border: 1px solid #e5e9ec;
+  box-shadow: 0 10px 28px #102a430a;
+}
+
 .sort-control {
   display: flex;
   align-items: center;
@@ -68,126 +78,36 @@
   cursor: pointer;
 }
 
-.listing-layout {
-  display: grid;
-  grid-template-columns: 246px minmax(0, 1fr);
-  align-items: start;
-  gap: 24px;
-}
-
-.filter-panel {
-  padding: 17px;
-  border: 1px solid #e7ebee;
-  border-radius: 14px;
-  background: #fff;
-}
-
-.filter-heading {
+.listing-controls {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 18px;
+  gap: 14px;
+  margin: 0 0 18px;
+  padding: 13px 15px;
+  border: 1px solid #e5e9ec;
+  border-radius: 12px;
+  background: #fff;
 }
 
-.filter-heading h2 {
+.property-type-control {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin: 0;
-  font-family: Poppins, sans-serif;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.text-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: #607387;
+  gap: 10px;
+  color: #65788b;
   font-size: 11px;
-  cursor: pointer;
+  white-space: nowrap;
 }
 
-.filter-label {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  color: #5c7084;
-  font-size: 10px;
-  font-weight: 600;
-}
-
-.filter-search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 9px;
-  border: 1px solid #e1e6e9;
-  border-radius: 8px;
-  color: #8190a0;
-}
-
-.filter-search input {
-  width: 100%;
-  height: 37px;
-  border: 0;
-  outline: 0;
+.property-type-control select {
+  min-width: 190px;
+  height: 39px;
+  padding: 0 10px;
+  border: 1px solid #dfe5e8;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--navy);
   font-size: 11px;
-}
-
-.filter-group {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid #edf0f2;
-}
-
-.filter-group h3 {
-  margin: 0 0 9px;
-  font-family: Poppins, sans-serif;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.filter-price-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 7px;
-}
-
-.filter-price-row input {
-  width: 100%;
-  height: 35px;
-  padding: 0 7px;
-  border: 1px solid #e1e6e9;
-  border-radius: 7px;
-  font-size: 10px;
-}
-
-.check-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 7px 0;
-  color: #5a6d80;
-  font-size: 10px;
-  font-weight: 400;
-  cursor: pointer;
-}
-
-.check-row input {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  accent-color: var(--or);
-}
-
-.filter-apply {
-  width: 100%;
-  margin-top: 18px;
 }
 
 .results-toolbar {
@@ -198,12 +118,6 @@
   margin-bottom: 12px;
   color: #718096;
   font-size: 11px;
-}
-
-.mobile-filter-toggle,
-.filter-close,
-.filter-backdrop {
-  display: none;
 }
 
 .listing-results .hotel-grid {
@@ -219,5 +133,21 @@
   padding: 35px 20px;
   border: 1px solid #e8edf0;
   text-align: center;
+}
+
+@media (max-width: 600px) {
+  .listing-controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .property-type-control,
+  .sort-control {
+    justify-content: space-between;
+  }
+  .property-type-control select,
+  .sort-control select {
+    flex: 1;
+    min-width: 0;
+  }
 }
 

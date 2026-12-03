@@ -24,15 +24,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 84px;
+  height: 68px;
 }
 
 .logo {
   display: flex;
   align-items: center;
-  width: 80px;
-  height: 80px;
-  flex: 0 0 80px;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
 }
 
 .brand-mark-image {
@@ -46,8 +46,8 @@
 }
 
 .brand-logo-image {
-  width: 80px;
-  height: 80px;
+  width: 64px;
+  height: 64px;
 }
 
 .logo:hover .brand-mark-image {
@@ -97,13 +97,18 @@
 .huw-nav {
   display: flex;
   align-items: center;
-  gap: 16px;
+  flex: 1;
+  justify-content: flex-end;
+  gap: 10px;
   font-size: 14px;
   font-weight: 500;
 }
 .huw-nav .links {
   display: flex;
+  align-items: center;
+  margin: 0 auto;
   gap: 4px;
+  white-space: nowrap;
 }
 .huw-nav .links a {
   position: relative;
@@ -122,7 +127,9 @@
 .huw-nav .acts {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .huw-nav .links a {
@@ -195,6 +202,46 @@
   font-weight: 600;
   font-size: 13px;
   flex-shrink: 0;
+  overflow: hidden;
+}
+.avc img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.header-bookings-link,
+.header-wishlist-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color .2s ease, background .2s ease;
+}
+.header-bookings-link {
+  gap: 5px;
+  padding: 0 7px;
+  border-radius: 9px;
+}
+.header-wishlist-link {
+  width: 36px;
+  border: 1px solid #e3e8ee;
+  border-radius: 50%;
+}
+.header-bookings-link:hover,
+.header-wishlist-link:hover {
+  color: var(--or);
+  background: #fff7ef;
+}
+
+.drawer-account-links,
+.drawer-auth-links,
+.mobile-nav-actions {
+  display: none;
 }
 
 .dd {
@@ -581,9 +628,44 @@
 }
 
 /* Responsive */
-@media (max-width: 1100px) {
+@media (max-width: 1180px) {
   .topbar {
     display: none;
+  }
+  .huw-header .nav {
+    height: 64px;
+  }
+  .mobile-nav-actions {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+    margin-right: 8px;
+  }
+  .mobile-profile-action,
+  .mobile-login-action {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--navy);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .mobile-profile-action {
+    padding-right: 4px;
+  }
+  .mobile-profile-action .avc {
+    width: 34px;
+    height: 34px;
+  }
+  .mobile-login-action {
+    padding: 0 10px;
+  }
+  .mobile-profile-name {
+    max-width: 90px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .burger {
     display: inline-flex;
@@ -592,11 +674,12 @@
   .huw-nav {
     display: none;
     position: fixed;
-    top: 84px;
+    top: 64px;
     left: 0;
     right: 0;
     background: #fff;
     flex-direction: column;
+    justify-content: flex-start;
     align-items: flex-start;
     gap: 14px;
     padding: 18px max(24px, calc((100vw - 1200px) / 2 + 20px)) 22px;
@@ -617,6 +700,7 @@
   }
   .huw-nav .links {
     gap: 4px;
+    margin: 0;
   }
   .huw-nav .links a {
     width: 100%;
@@ -632,6 +716,53 @@
     padding-top: 12px;
     border-top: 1px solid #edf1f5;
     gap: 8px;
+  }
+  .huw-nav .acts .header-bookings-link,
+  .huw-nav .acts .header-wishlist-link,
+  .huw-nav .acts .dd {
+    display: none;
+  }
+  .huw-nav .acts > .relative {
+    display: none;
+  }
+  .drawer-account-links,
+  .drawer-auth-links {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .drawer-account-links {
+    margin-top: 6px;
+    padding-top: 8px;
+    border-top: 1px solid #edf1f5;
+  }
+  .drawer-account-links a,
+  .drawer-account-links button,
+  .drawer-auth-links a {
+    width: 100%;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--navy);
+    text-align: left;
+  }
+  .drawer-account-links button {
+    cursor: pointer;
+  }
+  .drawer-account-links a:hover,
+  .drawer-account-links button:hover,
+  .drawer-auth-links a:hover {
+    background: #fff4ea;
+  }
+  .drawer-auth-links {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
   }
   .huw-nav .acts > .huw-btn {
     width: 100%;
@@ -661,7 +792,7 @@
   .nav-backdrop {
     display: block;
     position: fixed;
-    inset: 72px 0 0;
+    inset: 64px 0 0;
     border: 0;
     background: #102a433d;
     backdrop-filter: blur(2px);

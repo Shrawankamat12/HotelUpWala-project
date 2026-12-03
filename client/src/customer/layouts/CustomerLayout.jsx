@@ -1,25 +1,29 @@
-import { useEffect, useState } from 'react';
-import { ArrowUp, Bell, ChevronDown, Heart, LogOut, Menu, MessageSquare, Star, Ticket, UserRound, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUp, Bell, ChevronDown, Heart, LogOut, Menu, Ticket, UserRound, X } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext.jsx';
 import BrandLogo from '../../components/ui/BrandLogo.jsx';
 import NotificationBell from '../../components/ui/NotificationBell.jsx';
 import { VENDOR_PORTAL_URL } from '../../utils/constants.js';
+import { PROPERTY_TYPES } from '../../utils/constants.js';
+import { publicApi } from '../../services/publicService.js';
+import { resolveMediaUrl } from '../../utils/format.js';
 
 const navItems = [
   ['/', 'Home'],
   ['/hotels', 'Hotels'],
-  ['/offers', 'Offers'],
-  ['/about', 'About'],
-  ['/contact', 'Contact'],
 ];
-
-const popularCities = ['Delhi', 'Goa', 'Mumbai', 'Jaipur', 'Manali', 'Shimla', 'Agra', 'Bengaluru'];
 
 export default function PublicLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [ddOpen, setDdOpen] = useState(false);
+  const [propertyOpen, setPropertyOpen] = useState(false);
+  const [destinations, setDestinations] = useState([]);
+  const propertyToggleRef = useRef(null);
+  const propertyNavRef = useRef(null);
+  const profileMenuRef = useRef(null);
+  const menuToggleRef = useRef(null);
   const auth = useAuth('customer');
   const navigate = useNavigate();
   const location = useLocation();
@@ -29,20 +33,41 @@ export default function PublicLayout() {
   }, [auth]);
 
   useEffect(() => {
+    let active = true;
+    publicApi.cities()
+      .then((cities) => {
+        if (active) setDestinations(Array.isArray(cities)
+          ? cities.filter((city) => city.popular && city.name && Number(city.hotels) > 0)
+          : []);
+      })
+      .catch(() => {
+        if (active) setDestinations([]);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
     setMenuOpen(false);
     setDdOpen(false);
+    setPropertyOpen(false);
   }, [location.pathname, location.search]);
 
   useEffect(() => {
     const closeOnEscape = (event) => {
       if (event.key === 'Escape') {
-        setMenuOpen(false);
         setDdOpen(false);
+        if (propertyOpen) {
+          setPropertyOpen(false);
+          propertyToggleRef.current?.focus();
+        } else if (menuOpen) {
+          setMenuOpen(false);
+          menuToggleRef.current?.focus();
+        }
       }
     };
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
-  }, []);
+  }, [menuOpen, propertyOpen]);
 
   useEffect(() => {
     document.body.style.overflow = menuOpen ? 'hidden' : '';
@@ -51,6 +76,19 @@ export default function PublicLayout() {
     };
   }, [menuOpen]);
 
+  useEffect(() => {
+    const closeOutside = (event) => {
+      if (propertyOpen && !propertyNavRef.current?.contains(event.target)) {
+        setPropertyOpen(false);
+      }
+      if (ddOpen && !profileMenuRef.current?.contains(event.target)) {
+        setDdOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', closeOutside);
+    return () => document.removeEventListener('mousedown', closeOutside);
+  }, [propertyOpen, ddOpen]);
+
   const signOut = async () => {
     setDdOpen(false);
     setMenuOpen(false);
@@ -58,6 +96,14 @@ export default function PublicLayout() {
     toast.success('You have signed out.');
     navigate('/', { replace: true });
   };
+
+  const profileImageUrl = resolveMediaUrl(auth.user?.profileImage?.url);
+  const firstName = typeof auth.user?.name === 'string'
+    ? auth.user.name.trim().split(/\s+/)[0]
+    : '';
+  const profileInitial = firstName
+    ? firstName.slice(0, 1).toUpperCase()
+    : '';
 
   return (
     <>
@@ -70,13 +116,37 @@ export default function PublicLayout() {
       <header className="huw-header">
         <div className="wrap nav">
           <BrandLogo />
+          <div className="mobile-nav-actions" aria-label="Quick account actions">
+            {auth.isAuthenticated ? (
+              <Link className="mobile-profile-action" to="/profile" onClick={() => setMenuOpen(false)}>
+                <span className="avc">
+                  {profileImageUrl ? (
+                    <img src={profileImageUrl} alt="" />
+                  ) : profileInitial ? (
+                    profileInitial
+                  ) : (
+                    <UserRound size={16} />
+                  )}
+                </span>
+                {firstName && <span className="mobile-profile-name">{firstName}</span>}
+              </Link>
+            ) : (
+              <Link className="mobile-login-action" to="/login" onClick={() => setMenuOpen(false)}>
+                Login
+              </Link>
+            )}
+          </div>
           <button
             type="button"
+            ref={menuToggleRef}
             className="burger"
             aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
             aria-expanded={menuOpen}
             aria-controls="customer-navigation"
-            onClick={() => setMenuOpen((open) => !open)}
+            onClick={() => {
+              setMenuOpen((open) => !open);
+              setPropertyOpen(false);
+            }}
           >
             {menuOpen ? <X size={23} /> : <Menu size={23} />}
           </button>
@@ -87,15 +157,50 @@ export default function PublicLayout() {
                   {label}
                 </NavLink>
               ))}
+              <div className="property-nav" ref={propertyNavRef}>
+                <button
+                  type="button"
+                  ref={propertyToggleRef}
+                  className="property-nav-toggle"
+                  aria-expanded={propertyOpen}
+                  aria-controls="property-type-menu"
+                  onClick={() => setPropertyOpen((open) => !open)}
+                >
+                  Property Type <ChevronDown size={14} />
+                </button>
+                <div id="property-type-menu" className="property-nav-menu" hidden={!propertyOpen}>
+                  {PROPERTY_TYPES.map((propertyType) => (
+                    <Link
+                      key={propertyType}
+                      to={`/hotels?propertyType=${encodeURIComponent(propertyType)}`}
+                      onClick={() => { setPropertyOpen(false); setMenuOpen(false); }}
+                    >
+                      {propertyType}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+              <NavLink to="/offers" onClick={() => setMenuOpen(false)}>Offers</NavLink>
+              <NavLink to="/about" onClick={() => setMenuOpen(false)}>About</NavLink>
+              <NavLink to="/contact" onClick={() => setMenuOpen(false)}>Contact</NavLink>
               {auth.isAuthenticated && (
-                <>
+                <div className="drawer-account-links">
+                  <NavLink to="/profile" onClick={() => setMenuOpen(false)}>
+                    <UserRound size={16} /> My Profile
+                  </NavLink>
                   <NavLink to="/bookings" onClick={() => setMenuOpen(false)}>
-                    My Bookings
+                    <Ticket size={16} /> My Bookings
                   </NavLink>
                   <NavLink to="/wishlist" onClick={() => setMenuOpen(false)}>
-                    Wishlist
+                    <Heart size={16} /> Wishlist
                   </NavLink>
-                </>
+                  <NavLink to="/notifications" onClick={() => setMenuOpen(false)}>
+                    <Bell size={16} /> Notifications
+                  </NavLink>
+                  <button type="button" className="drawer-signout" onClick={signOut}>
+                    <LogOut size={16} /> Logout
+                  </button>
+                </div>
               )}
             </div>
             <div className="acts">
@@ -104,34 +209,44 @@ export default function PublicLayout() {
               </a>
               {auth.isAuthenticated ? (
                 <>
+                  <Link className="header-bookings-link" to="/bookings" onClick={() => setMenuOpen(false)}>
+                    <Ticket size={16} />
+                    <span>My Bookings</span>
+                  </Link>
+                  <Link className="header-wishlist-link" to="/wishlist" aria-label="Wishlist" onClick={() => setMenuOpen(false)}>
+                    <Heart size={17} />
+                  </Link>
                   <NotificationBell audience="customer" viewAllPath="/notifications" />
-                  <div className="dd">
+                  <div className="dd" ref={profileMenuRef}>
                     <button
                       type="button"
                       className="av"
-                      onClick={() => setDdOpen((o) => !o)}
+                      onClick={() => setDdOpen((open) => !open)}
                       aria-expanded={ddOpen}
                       aria-haspopup="menu"
                       aria-label="Open account menu"
                     >
                       <span className="avc">
-                        {auth.user?.name?.slice(0, 1)?.toUpperCase() || 'G'}
+                        {profileImageUrl ? (
+                          <img src={profileImageUrl} alt="" />
+                        ) : profileInitial ? (
+                          profileInitial
+                        ) : (
+                          <UserRound size={16} />
+                        )}
                       </span>
-                      <span>{auth.user?.name?.split(' ')[0] || 'Account'}</span>
+                      {firstName && <span>{firstName}</span>}
                       <ChevronDown size={14} />
                     </button>
                     {ddOpen && (
                       <>
                         <div className="fixed inset-0 z-40" onClick={() => setDdOpen(false)} />
-                        <div className="dd-m" onClick={() => { setDdOpen(false); setMenuOpen(false); }}>
-                          <Link to="/account"><UserRound size={15} /> Account Overview</Link>
-                          <Link to="/profile"><UserRound size={15} /> Edit Profile</Link>
+                        <div className="dd-m" role="menu" onClick={() => { setDdOpen(false); setMenuOpen(false); }}>
+                          <Link to="/profile" role="menuitem"><UserRound size={15} /> My Profile</Link>
                           <Link to="/bookings"><Ticket size={15} /> My Bookings</Link>
                           <Link to="/wishlist"><Heart size={15} /> Wishlist</Link>
-                          <Link to="/reviews"><Star size={15} /> My Reviews</Link>
                           <Link to="/notifications"><Bell size={15} /> Notifications</Link>
-                          <Link to="/support"><MessageSquare size={15} /> Support</Link>
-                          <button type="button" onClick={signOut}>
+                          <button type="button" role="menuitem" onClick={signOut}>
                             <LogOut size={15} /> Logout
                           </button>
                         </div>
@@ -165,41 +280,32 @@ export default function PublicLayout() {
         <Outlet />
       </main>
       <footer className="huw-footer" aria-label="HotelUpWala footer">
-        <div className="ft-cta">
-          <div className="wrap ft-cta-inner">
-            <div>
-              <span className="eyebrow">For hotel partners</span>
-              <h3>Own a hotel? List it on HotelUpWala</h3>
-            </div>
-            <a href={`${VENDOR_PORTAL_URL}/vendor/register`} className="huw-btn navy">
-              List Your Property
-            </a>
-          </div>
-        </div>
-        <div className="wrap footer-grid">
+        <div className={`wrap footer-grid${destinations.length ? ' has-destinations' : ''}`}>
           <div className="footer-brand">
             <BrandLogo />
-            <p>A marketplace of trusted hotel partners across India, with transparent prices and easy booking.</p>
+            <p>Explore hotel stays and find details to plan your next trip.</p>
           </div>
           <nav className="footer-links" aria-labelledby="footer-explore">
             <h4 id="footer-explore">Explore</h4>
             <Link to="/hotels">Hotels</Link>
             <Link to="/offers">Offers</Link>
             <Link to="/about">About Us</Link>
+            <Link to="/contact">Contact Us</Link>
             <Link to="/bookings">My Bookings</Link>
             <Link to="/wishlist">Wishlist</Link>
           </nav>
-          <nav className="footer-links" aria-labelledby="footer-cities">
-            <h4 id="footer-cities">Popular Cities</h4>
-            {popularCities.slice(0, 6).map((city) => (
-              <Link key={city} to={`/hotels?city=${encodeURIComponent(city)}`}>
-                Hotels in {city}
-              </Link>
-            ))}
-          </nav>
+          {destinations.length > 0 && (
+            <nav className="footer-links" aria-labelledby="footer-destinations">
+              <h4 id="footer-destinations">Popular Destinations</h4>
+              {destinations.slice(0, 6).map((destination) => (
+                <Link key={destination.id || destination.name} to={`/hotels?city=${encodeURIComponent(destination.name)}`}>
+                  Hotels in {destination.name}
+                </Link>
+              ))}
+            </nav>
+          )}
           <nav className="footer-links" aria-labelledby="footer-support">
             <h4 id="footer-support">Support &amp; Legal</h4>
-            <Link to="/contact">Contact Us</Link>
             <Link to="/faq">FAQs</Link>
             <Link to="/privacy-policy">Privacy Policy</Link>
             <Link to="/terms-conditions">Terms &amp; Conditions</Link>
