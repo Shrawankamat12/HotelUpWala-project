@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   UserRound,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Link,
   useLocation,
@@ -95,22 +95,67 @@ export default function AuthPage({ mode }) {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const auth = useAuth("customer");
+  const hasSmsSetting = typeof location.state?.smsEnabled === "boolean" || searchParams.has("smsEnabled");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [verificationPending, setVerificationPending] = useState(false);
-  const [verificationChannel, setVerificationChannel] = useState("mobile");
+  const [smsConfigLoaded, setSmsConfigLoaded] = useState(hasSmsSetting);
+  const [smsConfigError, setSmsConfigError] = useState(false);
+  const [verificationContext, setVerificationContext] = useState({
+    email: location.state?.email || "",
+    mobile: location.state?.mobile || "",
+    maskedMobile: location.state?.maskedMobile || "",
+    smsEnabled: location.state?.smsEnabled ?? (searchParams.has("smsEnabled") && searchParams.get("smsEnabled") !== "false"),
+    emailVerified: location.state?.emailVerified ?? null,
+    mobileVerified: location.state?.mobileVerified ?? null,
+    recommendedChannel: location.state?.recommendedChannel || "email",
+    notice: location.state?.notice || "",
+  });
+  const [accountEmail, setAccountEmail] = useState(
+    location.state?.email || (searchParams.get("identifier")?.includes("@") ? searchParams.get("identifier") : ""),
+  );
+  const [codeRequested, setCodeRequested] = useState(false);
+  const [verificationMessage, setVerificationMessage] = useState("");
   const [form, setForm] = useState({
     name: "",
     email: "",
     mobile: "",
-    identifier: searchParams.get("identifier") || "",
-    channel: searchParams.get("channel") || "mobile",
+    identifier: location.state?.email || searchParams.get("identifier") || "",
+    channel: location.state?.recommendedChannel || searchParams.get("channel") || "email",
     otp: "",
     password: "",
     confirmPassword: "",
     acceptTerms: false,
     token: searchParams.get("token") || "",
   });
+  const [requestingChannel, setRequestingChannel] = useState("");
+  const [resendCountdown, setResendCountdown] = useState({ email: 0, mobile: 0 });
+  useEffect(() => {
+    if (!Object.values(resendCountdown).some((seconds) => seconds > 0)) return undefined;
+    const timer = window.setInterval(() => {
+      setResendCountdown((current) => Object.fromEntries(
+        Object.entries(current).map(([channel, seconds]) => [channel, Math.max(0, seconds - 1)]),
+      ));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCountdown]);
+  useEffect(() => {
+    if (mode !== "verify" || smsConfigLoaded) return undefined;
+    let active = true;
+    authApi.verificationOptions("customer")
+      .then(({ smsEnabled }) => {
+        if (!active) return;
+        setVerificationContext((current) => ({ ...current, smsEnabled: smsEnabled === true }));
+        setSmsConfigError(false);
+        setSmsConfigLoaded(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setSmsConfigError(true);
+        setError("Mobile OTP availability could not be confirmed and is disabled for safety. Email verification remains available.");
+        setSmsConfigLoaded(true);
+      });
+    return () => { active = false; };
+  }, [mode, smsConfigLoaded]);
   const set = (key) => (event) =>
     setForm((current) => ({
       ...current,
@@ -122,7 +167,6 @@ export default function AuthPage({ mode }) {
   const submit = async (event) => {
     event.preventDefault();
     setError("");
-    setVerificationPending(false);
     setBusy(true);
     try {
       if (mode === "login") {
@@ -158,18 +202,35 @@ export default function AuthPage({ mode }) {
           acceptTerms: true,
         });
         toast.success(data.message || "Registration successful. Verification is pending.");
-        const smsQuery = data.smsEnabled === false ? "&smsEnabled=false" : "";
-        navigate(`/login?registered=1${smsQuery}`, { replace: true });
+        const account = {
+          email: data.user?.email || form.email.trim(),
+          mobile: data.user?.mobile || form.mobile.trim(),
+          smsEnabled: data.smsEnabled !== false,
+          emailVerified: false,
+          mobileVerified: false,
+          recommendedChannel: data.smsEnabled ? "mobile" : "email",
+          notice: "Your account is not verified. Please complete verification to continue.",
+        };
+        setVerificationContext(account);
+        setAccountEmail(account.email);
+        setForm((current) => ({ ...current, identifier: account.email, channel: account.recommendedChannel, otp: "" }));
+        setSmsConfigLoaded(true);
+        setSmsConfigError(false);
+        setCodeRequested(false);
+        navigate("/verify-account", { replace: true, state: account });
       } else if (mode === "verify") {
         if (!/^\d{6}$/.test(form.otp))
           throw new Error("Enter the 6-digit code we sent you.");
-        await authApi.verifyOtp("customer", {
-          identifier: form.identifier.trim(),
+        const result = await authApi.verifyOtp("customer", {
+          identifier: accountEmail || form.identifier.trim(),
           channel: form.channel,
           otp: form.otp,
         });
-        toast.success("Contact verified. You can now sign in.");
-        navigate("/login", { replace: true });
+        if (result.verified !== form.channel) {
+          throw new Error("Verification was not confirmed. Please try again.");
+        }
+        toast.success(`${form.channel === "email" ? "Email" : "Mobile number"} verified. You can sign in.`);
+        navigate("/login", { replace: true, state: { email: accountEmail } });
       } else if (mode === "forgot") {
         const message = schemaMessage(forgotPasswordSchema, {
           email: form.email,
@@ -197,8 +258,28 @@ export default function AuthPage({ mode }) {
     } catch (err) {
       const apiError = err.response?.data?.error;
       if (mode === "login" && apiError?.code === "UNVERIFIED_ACCOUNT") {
-        setVerificationPending(true);
-        setVerificationChannel(apiError.details?.recommendedChannel || "mobile");
+        const context = {
+          email: apiError.details?.email || "",
+          maskedMobile: apiError.details?.maskedMobile || "",
+          smsEnabled: apiError.details?.smsEnabled === true,
+          emailVerified: apiError.details?.emailVerified ?? false,
+          mobileVerified: apiError.details?.mobileVerified ?? false,
+          recommendedChannel: apiError.details?.recommendedChannel || "email",
+          notice: "Your account is not verified. Please complete verification to continue.",
+        };
+        setVerificationContext(context);
+        setAccountEmail(context.email);
+        setForm((current) => ({
+          ...current,
+          identifier: context.email,
+          channel: context.recommendedChannel,
+          otp: "",
+        }));
+        setResendCountdown({ email: 0, mobile: 0 });
+        setSmsConfigLoaded(true);
+        setSmsConfigError(false);
+        navigate("/verify-account", { replace: true, state: context });
+        return;
       }
       let message =
         err.message && !err.response ? err.message : extractError(err);
@@ -212,17 +293,42 @@ export default function AuthPage({ mode }) {
     }
   };
 
-  const resendOtp = async () => {
+  const requestVerificationCode = async (channel) => {
     setBusy(true);
+    setRequestingChannel(channel);
+    setError("");
+    setVerificationMessage("");
     try {
-      await authApi.resendOtp("customer", {
-        identifier: form.identifier.trim(),
-        channel: form.channel,
+      const identifier = accountEmail || form.identifier.trim();
+      if (!identifier) throw new Error("Enter the email address for this account.");
+      if (channel === "mobile" && !verificationContext.smsEnabled) {
+        throw new Error("Mobile OTP is temporarily unavailable.");
+      }
+      const response = await authApi.resendOtp("customer", {
+        identifier,
+        channel,
       });
-      toast.success("If the contact is eligible, a new code is on its way.");
+      if (response.sent) {
+        setForm((current) => ({ ...current, channel, otp: "" }));
+        setCodeRequested(true);
+        const cooldown = Number.isFinite(response.resendAfterSeconds)
+          ? response.resendAfterSeconds
+          : 30;
+        setResendCountdown((current) => ({ ...current, [channel]: cooldown }));
+        setVerificationMessage(
+          `If this account is eligible, a ${channel === "email" ? "verification email" : "mobile code"} has been requested. Enter the code after it arrives.`,
+        );
+      }
     } catch (err) {
-      toast.error(extractError(err));
+      const apiError = err.response?.data?.error;
+      if (apiError?.code === "SMS_DISABLED") {
+        setVerificationContext((current) => ({ ...current, smsEnabled: false }));
+        setSmsConfigLoaded(true);
+        setSmsConfigError(false);
+      }
+      setError(err.message && !err.response ? err.message : extractError(err));
     } finally {
+      setRequestingChannel("");
       setBusy(false);
     }
   };
@@ -250,15 +356,6 @@ export default function AuthPage({ mode }) {
           {error && (
             <p className="form-error" role="alert">
               {error}
-            </p>
-          )}
-          {verificationPending && (
-            <p className="auth-hint">
-              <Link
-                to={`/verify-otp?identifier=${encodeURIComponent(form.identifier.trim())}&channel=${verificationChannel}`}
-              >
-                Continue account verification
-              </Link>
             </p>
           )}
           <label className="form-field">
@@ -383,60 +480,118 @@ export default function AuthPage({ mode }) {
   if (mode === "verify")
     return (
       <AuthShell
-        eyebrow="One more little thing"
-        title="Verify your contact."
-        description="Enter the 6-digit code sent to your email or mobile number."
+        eyebrow="Account verification"
+        title="Verify your account."
+        description="Choose an available method to verify your account before signing in."
         footer={
           <>
-            Not expecting a code?{" "}
-            <Link to="/register">Create a new account</Link>
+            <Link to="/login">
+              <ArrowLeft size={15} /> Back to customer login
+            </Link>
           </>
         }
       >
-        <form className="auth-form" onSubmit={submit}>
+        <div className="auth-form">
+          <p className="auth-hint" role="status">
+            {verificationContext.notice || "Your account is not verified. Please complete verification to continue."}
+          </p>
           {error && (
             <p className="form-error" role="alert">
               {error}
             </p>
           )}
           <label className="form-field">
-            Email or mobile number
+            Registered email
             <input
-              value={form.identifier}
-              onChange={set("identifier")}
+              type="email"
+              value={accountEmail}
+              onChange={(event) => setAccountEmail(event.target.value)}
+              placeholder="you@example.com"
+              readOnly={Boolean(verificationContext.email)}
               required
             />
           </label>
-          <label className="form-field">
-            Send code to
-            <select value={form.channel} onChange={set("channel")}>
-              <option value="mobile">Mobile number</option>
-              <option value="email">Email address</option>
-            </select>
-          </label>
-          <label className="form-field">
-            6-digit verification code
-            <input
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={form.otp}
-              onChange={set("otp")}
-              required
-            />
-          </label>
-          <button className="huw-btn auth-submit" disabled={busy}>
-            {busy ? "Verifying…" : "Verify and continue"}
+          <p className="auth-hint">
+            Registered mobile: {verificationContext.maskedMobile
+              || (verificationContext.mobile
+                ? `+91 ${"*".repeat(Math.max(0, verificationContext.mobile.length - 4))}${verificationContext.mobile.slice(-4)}`
+                : "Not available")}
+          </p>
+          <p className="auth-hint" role="status">
+            Email status: {verificationContext.emailVerified === true ? "Verified" : verificationContext.emailVerified === false ? "Pending" : "Not checked"}.
+            {" "}Mobile status: {verificationContext.mobileVerified === true ? "Verified" : verificationContext.mobileVerified === false ? "Pending" : "Not checked"}.
+            {" "}Recommended method: {verificationContext.recommendedChannel === "mobile" && verificationContext.smsEnabled ? "Mobile OTP" : "Email"}.
+          </p>
+          <button
+            type="button"
+            className="huw-btn auth-submit"
+            onClick={() => requestVerificationCode("email")}
+            disabled={busy || resendCountdown.email > 0}
+          >
+            {requestingChannel === "email" ? "Requesting…" : "Send Verification Email"}
           </button>
           <button
             type="button"
             className="text-button centered-action"
-            onClick={resendOtp}
-            disabled={busy}
+            onClick={() => requestVerificationCode("mobile")}
+            disabled={busy || !smsConfigLoaded || !verificationContext.smsEnabled || resendCountdown.mobile > 0}
           >
-            Resend verification code
+            {!smsConfigLoaded
+              ? "Checking Mobile OTP Availability…"
+              : verificationContext.smsEnabled
+              ? "Send Mobile OTP"
+              : "Verify Mobile Number (OTP) — temporarily unavailable"}
           </button>
-        </form>
+          {smsConfigError && (
+            <p className="auth-hint" role="status">
+              Mobile OTP availability could not be confirmed and is disabled for safety.
+            </p>
+          )}
+          {smsConfigLoaded && !smsConfigError && !verificationContext.smsEnabled && (
+            <p className="auth-hint" role="status">
+              Mobile OTP is temporarily unavailable while SMS service is disabled.
+            </p>
+          )}
+          {verificationMessage && (
+            <p className="auth-hint" role="status">{verificationMessage}</p>
+          )}
+          {codeRequested && (
+            <form className="auth-form" onSubmit={submit}>
+              <label className="form-field">
+                6-digit verification code
+                <input
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={form.otp}
+                  onChange={set("otp")}
+                  placeholder="Enter code"
+                  required
+                />
+              </label>
+              <button className="huw-btn auth-submit" disabled={busy}>
+                {busy ? "Verifying…" : `Verify ${form.channel === "email" ? "Email" : "Mobile Number"}`}
+              </button>
+              <button
+                type="button"
+                className="text-button centered-action"
+                onClick={() => requestVerificationCode(form.channel)}
+                disabled={busy || resendCountdown[form.channel] > 0}
+              >
+                {requestingChannel === form.channel
+                  ? "Requesting…"
+                  : form.channel === "email"
+                    ? `Resend verification email${resendCountdown.email > 0 ? ` (${resendCountdown.email}s)` : ""}`
+                    : `Resend SMS OTP${resendCountdown.mobile > 0 ? ` (${resendCountdown.mobile}s)` : ""}`}
+              </button>
+              {resendCountdown[form.channel] > 0 && (
+                <p className="auth-hint" role="status">
+                  You can resend this code in {resendCountdown[form.channel]} seconds.
+                </p>
+              )}
+            </form>
+          )}
+        </div>
       </AuthShell>
     );
 

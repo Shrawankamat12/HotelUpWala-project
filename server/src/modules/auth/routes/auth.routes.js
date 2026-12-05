@@ -11,6 +11,7 @@ export function buildAuthRouter(audience) {
   const c = authController(audience);
   const guard = [authenticate, authorize(audience)];
   if (audience !== 'admin') { // there is deliberately NO public admin registration
+    r.get('/verification-options', c.verificationOptions);
     r.post('/register', authLimiter, validate({ body: audience === 'vendor' ? v.registerVendor : v.registerCustomer }), c.register);
     r.post('/verify-otp', otpLimiter, validate({ body: v.verifyOtp }), c.verifyOtp);
     r.post('/resend-otp', otpLimiter, validate({ body: v.resendOtp }), c.resendOtp);

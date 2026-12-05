@@ -12,12 +12,13 @@ const safe = (u) => (u?.toJSON ? u.toJSON() : u);
 
 /** One controller factory serves the three audiences so behaviour cannot drift between customer, vendor and admin. */
 export const authController = (audience) => ({
+  verificationOptions: asyncHandler(async (_req, res) => ok(res, { smsEnabled: env.SMS_ENABLED })),
   register: asyncHandler(async (req, res) => {
     const body = req.valid.body;
     const r = audience === 'vendor' ? await auth.registerVendor(body) : await auth.registerCustomer(body);
     const message = env.SMS_ENABLED
-      ? 'Registration successful. Verification is pending; verification codes are being sent in the background.'
-      : 'Registration successful. Verification is pending. Phone verification is temporarily unavailable; email verification can still be requested.';
+      ? 'Registration successful. Choose email or mobile verification on the next page to request a code.'
+      : 'Registration successful. Choose email verification on the next page; phone verification is temporarily unavailable.';
     created(res, {
       user: safe(r.user),
       otpSentTo: r.otpSentTo,

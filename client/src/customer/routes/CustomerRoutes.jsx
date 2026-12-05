@@ -29,6 +29,10 @@ const CustomerRoutes = [
     element: <VendorAuthPage mode="register" vendorPortalUrl={VENDOR_PORTAL_URL} />,
   },
   {
+    path: '/vendor/verify-account',
+    element: <VendorAuthPage mode="verify" vendorPortalUrl={VENDOR_PORTAL_URL} />,
+  },
+  {
     element: <CustomerLayout />,
     children: [
       { index: true, element: <HomePage /> },
@@ -37,6 +41,7 @@ const CustomerRoutes = [
       { path: 'hotels/:idOrSlug/rooms', element: <RoomSelectionPage /> },
       { path: 'login', element: <AuthPage mode="login" /> },
       { path: 'register', element: <AuthPage mode="register" /> },
+      { path: 'verify-account', element: <AuthPage mode="verify" /> },
       { path: 'verify-otp', element: <AuthPage mode="verify" /> },
       { path: 'forgot-password', element: <AuthPage mode="forgot" /> },
       { path: 'reset-password', element: <AuthPage mode="reset" /> },

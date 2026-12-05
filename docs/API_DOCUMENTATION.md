@@ -31,15 +31,20 @@ With dates, only hotels that have a room type free for **every night** and large
 ## 3. Key flows with examples
 
 ```bash
-# 1 registration returns as soon as the account is saved; initial OTP delivery runs in the background
-#   SMS_ENABLED=false skips SMS. Verification is still required before login.
+# 1 registration returns after the account is saved; select a method on the account-verification page
+#   SMS_ENABLED=false disables mobile OTP while email verification remains available with working SMTP.
+curl $API/auth/verification-options
 curl -X POST $API/auth/register -H 'content-type: application/json' \
   -d '{"name":"Asha Rao","email":"asha@example.com","mobile":"9876511111","password":"Sup3rSecret","acceptTerms":true}'
-#   Use the same resend endpoint for existing pending accounts; OTP values are never returned by the API.
-curl -X POST $API/auth/resend-otp -H 'content-type: application/json' -d '{"identifier":"asha@example.com","channel":"mobile"}'
+#   Request an email code (the verification page does this after the user chooses Verify Email).
+curl -X POST $API/auth/resend-otp -H 'content-type: application/json' -d '{"identifier":"asha@example.com","channel":"email"}'
 #   Replace <received-6-digit-code> with the actual code delivered by the selected channel.
-curl -X POST $API/auth/verify-otp -H 'content-type: application/json' -d '{"identifier":"asha@example.com","channel":"mobile","otp":"<received-6-digit-code>"}'
+curl -X POST $API/auth/verify-otp -H 'content-type: application/json' -d '{"identifier":"asha@example.com","channel":"email","otp":"<received-6-digit-code>"}'
 curl -i -X POST $API/auth/login -H 'content-type: application/json' -d '{"identifier":"asha@example.com","password":"Sup3rSecret"}'
+
+# A correct password for a pending account returns 403 UNVERIFIED_ACCOUNT (no session/token);
+# details include the recommended channel, verification flags, email and masked mobile.
+# Resend responses include resendAfterSeconds for the client countdown.
 
 # 2 search with dates, then price the stay (server-side; send NO prices)
 curl "$API/hotels?city=jaipur&checkIn=2026-12-20&checkOut=2026-12-22&adults=2"
@@ -74,6 +79,7 @@ Connect to the same origin with `io(URL, { auth: { token: accessToken } })`. Ser
 
 | Method | Path (prefix `/api/v1`) | Access             |
 | ------ | ----------------------- | ------------------ |
+| GET    | `/auth/verification-options` | Public          |
 | POST   | `/auth/register`        | Public             |
 | POST   | `/auth/verify-otp`      | Public             |
 | POST   | `/auth/resend-otp`      | Public             |
@@ -90,6 +96,7 @@ Connect to the same origin with `io(URL, { auth: { token: accessToken } })`. Ser
 
 | Method | Path (prefix `/api/v1`)        | Access             |
 | ------ | ------------------------------ | ------------------ |
+| GET    | `/vendor/auth/verification-options` | Public        |
 | POST   | `/vendor/auth/register`        | Public             |
 | POST   | `/vendor/auth/verify-otp`      | Public             |
 | POST   | `/vendor/auth/resend-otp`      | Public             |
@@ -326,6 +333,8 @@ Connect to the same origin with `io(URL, { auth: { token: accessToken } })`. Ser
 | GET    | `/admin/admins`                       | Admin · admins.manage        |
 | POST   | `/admin/admins`                       | Admin · admins.manage        |
 | PATCH  | `/admin/admins/:id`                   | Admin · admins.manage        |
+| GET    | `/admin/users/verification-status?email=...` | Admin · admins.manage |
+| POST   | `/admin/users/verify-email`            | Admin · admins.manage        |
 | GET    | `/admin/categories`                   | Admin · content.manage       |
 | GET    | `/admin/categories/:id`               | Admin · content.manage       |
 | POST   | `/admin/categories`                   | Admin · content.manage       |
@@ -364,3 +373,9 @@ Connect to the same origin with `io(URL, { auth: { token: accessToken } })`. Ser
 | POST   | `/admin/coupons`                      | Admin · coupons.manage       |
 | PATCH  | `/admin/coupons/:id`                  | Admin · coupons.manage       |
 | DELETE | `/admin/coupons/:id`                  | Admin · coupons.manage       |
+
+Manual email verification is limited to an existing customer/vendor account. First inspect with
+`GET /api/v1/admin/users/verification-status?email=...`; then, if authorized, send
+`POST /api/v1/admin/users/verify-email` with `{"email":"...","reason":"Identity reviewed by support"}`.
+Both require `Authorization: Bearer <admin_access_token>` from an admin with `admins.manage`.
+The action changes only `emailVerified`, is audit logged, and does not approve or alter vendor moderation.

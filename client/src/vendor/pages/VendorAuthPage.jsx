@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, Building2, ShieldCheck } from 'lucide-react';
-import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { authApi } from '../../services/authService.js';
@@ -15,12 +15,29 @@ const fieldValue = (event) =>
 
 export default function VendorAuthPage({ mode, vendorPortalUrl }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [query] = useSearchParams();
   const auth = useAuth('vendor');
+  const hasSmsSetting = typeof location.state?.smsEnabled === 'boolean' || query.has('smsEnabled');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [verificationPending, setVerificationPending] = useState(false);
-  const [verificationChannel, setVerificationChannel] = useState('mobile');
+  const [smsConfigLoaded, setSmsConfigLoaded] = useState(hasSmsSetting);
+  const [smsConfigError, setSmsConfigError] = useState(false);
+  const [verificationContext, setVerificationContext] = useState({
+    email: location.state?.email || '',
+    mobile: location.state?.mobile || '',
+    maskedMobile: location.state?.maskedMobile || '',
+    smsEnabled: location.state?.smsEnabled ?? (query.has('smsEnabled') && query.get('smsEnabled') !== 'false'),
+    emailVerified: location.state?.emailVerified ?? null,
+    mobileVerified: location.state?.mobileVerified ?? null,
+    recommendedChannel: location.state?.recommendedChannel || 'email',
+    notice: location.state?.notice || '',
+  });
+  const [accountEmail, setAccountEmail] = useState(
+    location.state?.email || (query.get('identifier')?.includes('@') ? query.get('identifier') : ''),
+  );
+  const [codeRequested, setCodeRequested] = useState(false);
+  const [verificationMessage, setVerificationMessage] = useState('');
   const [values, setValues] = useState({
     name: '',
     ownerName: '',
@@ -31,18 +48,46 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
     businessMobile: '',
     password: '',
     confirmPassword: '',
-    identifier: query.get('identifier') || '',
-    channel: query.get('channel') || 'mobile',
+    identifier: location.state?.email || query.get('identifier') || '',
+    channel: location.state?.recommendedChannel || query.get('channel') || 'email',
     otp: '',
     token: query.get('token') || '',
     acceptTerms: false,
   });
+  const [requestingChannel, setRequestingChannel] = useState('');
+  const [resendCountdown, setResendCountdown] = useState({ email: 0, mobile: 0 });
+  useEffect(() => {
+    if (!Object.values(resendCountdown).some((seconds) => seconds > 0)) return undefined;
+    const timer = window.setInterval(() => {
+      setResendCountdown((current) => Object.fromEntries(
+        Object.entries(current).map(([channel, seconds]) => [channel, Math.max(0, seconds - 1)]),
+      ));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCountdown]);
+  useEffect(() => {
+    if (mode !== 'verify' || smsConfigLoaded) return undefined;
+    let active = true;
+    authApi.verificationOptions('vendor')
+      .then(({ smsEnabled }) => {
+        if (!active) return;
+        setVerificationContext((current) => ({ ...current, smsEnabled: smsEnabled === true }));
+        setSmsConfigError(false);
+        setSmsConfigLoaded(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setSmsConfigError(true);
+        setError('Mobile OTP availability could not be confirmed and is disabled for safety. Email verification remains available.');
+        setSmsConfigLoaded(true);
+      });
+    return () => { active = false; };
+  }, [mode, smsConfigLoaded]);
   const update = (key) => (value) => setValues((current) => ({ ...current, [key]: value }));
 
   const submit = async (event) => {
     event.preventDefault();
     setError('');
-    setVerificationPending(false);
     setBusy(true);
     try {
       if (mode === 'login') {
@@ -65,13 +110,30 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
           acceptTerms: true,
         });
         toast.success(data?.message || 'Registration successful. Verification is pending.');
-        const smsQuery = data?.smsEnabled === false ? '&smsEnabled=false' : '';
-        const loginPath = `/vendor/login?registered=1${smsQuery}`;
-        if (vendorPortalUrl) {
-          window.location.assign(`${vendorPortalUrl}${loginPath}`);
-        } else {
-          navigate(loginPath, { replace: true });
-        }
+        const verification = {
+          email: data?.user?.email || values.email.trim(),
+          mobile: data?.user?.mobile || values.mobile.trim(),
+          smsEnabled: data?.smsEnabled !== false,
+          emailVerified: false,
+          mobileVerified: false,
+          recommendedChannel: data?.smsEnabled ? 'mobile' : 'email',
+          notice: 'Your account is not verified. Please complete verification to continue.',
+        };
+        setVerificationContext(verification);
+        setAccountEmail(verification.email);
+        setValues((current) => ({
+          ...current,
+          identifier: verification.email,
+          channel: verification.recommendedChannel,
+          otp: '',
+        }));
+        setSmsConfigLoaded(true);
+        setSmsConfigError(false);
+        setCodeRequested(false);
+        navigate('/vendor/verify-account', {
+          replace: true,
+          state: verification,
+        });
         return;
       }
       if (mode === 'forgot') {
@@ -92,18 +154,46 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
         return;
       }
       if (!/^\d{6}$/.test(values.otp)) throw new Error('Enter the 6-digit code we sent you.');
-      await authApi.verifyOtp('vendor', {
-        identifier: values.identifier.trim(),
+      const result = await authApi.verifyOtp('vendor', {
+        identifier: accountEmail || values.identifier.trim(),
         channel: values.channel,
         otp: values.otp,
       });
-      toast.success('Contact verified. You can now sign in.');
-      navigate('/vendor/login', { replace: true });
+      if (result.verified !== values.channel) {
+        throw new Error('Verification was not confirmed. Please try again.');
+      }
+      toast.success(`${values.channel === 'email' ? 'Email' : 'Mobile number'} verified. You can sign in.`);
+      const loginPath = '/vendor/login';
+      if (externalVendorLogin) {
+        window.location.assign(`${vendorPortalUrl}${loginPath}?identifier=${encodeURIComponent(accountEmail)}`);
+      } else {
+        navigate(loginPath, { replace: true, state: { email: accountEmail } });
+      }
     } catch (requestError) {
       const apiError = requestError.response?.data?.error;
       if (mode === 'login' && apiError?.code === 'UNVERIFIED_ACCOUNT') {
-        setVerificationPending(true);
-        setVerificationChannel(apiError.details?.recommendedChannel || 'mobile');
+        const context = {
+          email: apiError.details?.email || '',
+          maskedMobile: apiError.details?.maskedMobile || '',
+          smsEnabled: apiError.details?.smsEnabled === true,
+          emailVerified: apiError.details?.emailVerified ?? false,
+          mobileVerified: apiError.details?.mobileVerified ?? false,
+          recommendedChannel: apiError.details?.recommendedChannel || 'email',
+          notice: 'Your account is not verified. Please complete verification to continue.',
+        };
+        setVerificationContext(context);
+        setAccountEmail(context.email);
+        setValues((current) => ({
+          ...current,
+          identifier: context.email,
+          channel: context.recommendedChannel,
+          otp: '',
+        }));
+        setResendCountdown({ email: 0, mobile: 0 });
+        setSmsConfigLoaded(true);
+        setSmsConfigError(false);
+        navigate('/vendor/verify-account', { replace: true, state: context });
+        return;
       }
       let message =
         requestError.message && !requestError.response
@@ -119,18 +209,44 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
     }
   };
 
-  const resendOtp = async () => {
+  const requestVerificationCode = async (channel) => {
     setBusy(true);
+    setRequestingChannel(channel);
     setError('');
+    setVerificationMessage('');
     try {
-      await authApi.resendOtp('vendor', {
-        identifier: values.identifier.trim(),
-        channel: values.channel,
+      const identifier = accountEmail || values.identifier.trim();
+      if (!identifier) throw new Error('Enter the email address for this account.');
+      if (channel === 'mobile' && !verificationContext.smsEnabled) {
+        throw new Error('Mobile OTP is temporarily unavailable.');
+      }
+      const response = await authApi.resendOtp('vendor', {
+        identifier,
+        channel,
       });
-      toast.success('If this contact is eligible, a new code is on its way.');
+      if (response.sent) {
+        setValues((current) => ({ ...current, channel, otp: '' }));
+        setCodeRequested(true);
+        const cooldown = Number.isFinite(response.resendAfterSeconds)
+          ? response.resendAfterSeconds
+          : 30;
+        setResendCountdown((current) => ({ ...current, [channel]: cooldown }));
+        setVerificationMessage(
+          `If this account is eligible, a ${channel === 'email' ? 'verification email' : 'mobile code'} has been requested. Enter the code after it arrives.`,
+        );
+      }
     } catch (requestError) {
-      setError(extractError(requestError));
+      const apiError = requestError.response?.data?.error;
+      if (apiError?.code === 'SMS_DISABLED') {
+        setVerificationContext((current) => ({ ...current, smsEnabled: false }));
+        setSmsConfigLoaded(true);
+        setSmsConfigError(false);
+      }
+      setError(requestError.message && !requestError.response
+        ? requestError.message
+        : extractError(requestError));
     } finally {
+      setRequestingChannel('');
       setBusy(false);
     }
   };
@@ -139,11 +255,16 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
   const verify = mode === 'verify';
   const forgot = mode === 'forgot';
   const reset = mode === 'reset';
+  const externalVendorLogin = vendorPortalUrl
+    && window.location.origin !== new URL(vendorPortalUrl).origin;
+  const vendorLoginLink = externalVendorLogin
+    ? <a href={`${vendorPortalUrl}/vendor/login`}>Sign in</a>
+    : <Link to="/vendor/login">Sign in</Link>;
 
   const subtitle = register
     ? 'Create your partner account. A few quick details are all we need to get started.'
     : verify
-      ? 'Enter the one-time code we sent to your registered email or mobile.'
+      ? 'Choose an available method to verify your partner account.'
       : forgot
         ? 'Enter your partner account email to receive reset instructions.'
         : reset
@@ -176,9 +297,9 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
       <main className="vendor-auth-main">
         <div className="vendor-auth-form-wrap">
           {(verify || forgot || reset) && (
-            <Link className="vendor-auth-back" to="/vendor/login">
-              <ArrowLeft size={14} /> Back to sign in
-            </Link>
+            <div className="vendor-auth-back">
+              <ArrowLeft size={14} /> {vendorLoginLink}
+            </div>
           )}
           <span className="vendor-eyebrow">
             {register
@@ -212,14 +333,6 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
             <div className="v-alert error" role="alert">
               {error}
             </div>
-          )}
-          {mode === 'login' && verificationPending && (
-            <Link
-              className="v-link"
-              to={`/vendor/verify-otp?identifier=${encodeURIComponent(values.identifier.trim())}&channel=${verificationChannel}`}
-            >
-              Continue account verification
-            </Link>
           )}
           <form className="vendor-auth-form" onSubmit={submit}>
             {register && (
@@ -331,29 +444,75 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
             )}
             {verify && (
               <>
+                <div className="v-alert" role="status">
+                  {verificationContext.notice || 'Your account is not verified. Please complete verification to continue.'}
+                </div>
                 <Field
-                  label="Email or mobile number"
-                  value={values.identifier}
-                  onChange={update('identifier')}
+                  label="Registered email"
+                  type="email"
+                  value={accountEmail}
+                  onChange={setAccountEmail}
+                  placeholder="you@business.com"
                   required
-                  autoComplete="username"
+                  readOnly={Boolean(verificationContext.email)}
                 />
-                <Field
-                  label="Send code to"
-                  value={values.channel}
-                  onChange={update('channel')}
-                  options={['mobile', 'email']}
-                />
-                <Field
-                  label="6-digit verification code"
-                  value={values.otp}
-                  onChange={update('otp')}
-                  placeholder="000000"
-                  required
-                  inputMode="numeric"
-                  maxLength={6}
-                  autoComplete="one-time-code"
-                />
+                <div className="v-alert">
+                  Registered mobile:{' '}
+                  {verificationContext.maskedMobile
+                    || (verificationContext.mobile
+                      ? `+91 ${'*'.repeat(Math.max(0, verificationContext.mobile.length - 4))}${verificationContext.mobile.slice(-4)}`
+                      : 'Not available')}
+                </div>
+                <div className="v-alert" role="status">
+                  Email status: {verificationContext.emailVerified === true ? 'Verified' : verificationContext.emailVerified === false ? 'Pending' : 'Not checked'}.
+                  {' '}Mobile status: {verificationContext.mobileVerified === true ? 'Verified' : verificationContext.mobileVerified === false ? 'Pending' : 'Not checked'}.
+                  {' '}Recommended method: {verificationContext.recommendedChannel === 'mobile' && verificationContext.smsEnabled ? 'Mobile OTP' : 'Email'}.
+                </div>
+                <button
+                  type="button"
+                  className="v-btn"
+                  onClick={() => requestVerificationCode('email')}
+                  disabled={busy || resendCountdown.email > 0}
+                >
+                  {requestingChannel === 'email' ? 'Requesting…' : 'Send Verification Email'}
+                </button>
+                <button
+                  type="button"
+                  className="text-button centered-action"
+                  onClick={() => requestVerificationCode('mobile')}
+                  disabled={busy || !smsConfigLoaded || !verificationContext.smsEnabled || resendCountdown.mobile > 0}
+                >
+                  {!smsConfigLoaded
+                    ? 'Checking Mobile OTP Availability…'
+                    : verificationContext.smsEnabled
+                    ? 'Send Mobile OTP'
+                    : 'Verify Mobile Number (OTP) — temporarily unavailable'}
+                </button>
+                {smsConfigError && (
+                  <div className="v-alert" role="status">
+                    Mobile OTP availability could not be confirmed and is disabled for safety.
+                  </div>
+                )}
+                {smsConfigLoaded && !smsConfigError && !verificationContext.smsEnabled && (
+                  <div className="v-alert" role="status">
+                    Mobile OTP is temporarily unavailable while SMS service is disabled.
+                  </div>
+                )}
+                {verificationMessage && (
+                  <div className="v-alert" role="status">{verificationMessage}</div>
+                )}
+                {codeRequested && (
+                  <Field
+                    label="6-digit verification code"
+                    value={values.otp}
+                    onChange={update('otp')}
+                    placeholder="Enter code"
+                    required
+                    inputMode="numeric"
+                    maxLength={6}
+                    autoComplete="one-time-code"
+                  />
+                )}
               </>
             )}
             {forgot && (
@@ -390,7 +549,7 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
                 />
               </>
             )}
-            <button type="submit" className="v-btn" disabled={busy}>
+            {(!verify || codeRequested) && <button type="submit" className="v-btn" disabled={busy}>
               {busy ? (
                 'Please wait…'
               ) : register ? (
@@ -399,7 +558,7 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
                 </>
               ) : verify ? (
                 <>
-                  Verify contact <ArrowRight size={15} />
+                  Verify {values.channel === 'email' ? 'Email' : 'Mobile Number'} <ArrowRight size={15} />
                 </>
               ) : forgot ? (
                 'Send reset instructions'
@@ -410,16 +569,27 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
                   Sign in to workspace <ArrowRight size={15} />
                 </>
               )}
-            </button>
-            {verify && (
-              <button
-                type="button"
-                className="text-button centered-action"
-                onClick={resendOtp}
-                disabled={busy}
-              >
-                Resend verification code
-              </button>
+            </button>}
+            {verify && codeRequested && (
+              <>
+                <button
+                  type="button"
+                  className="text-button centered-action"
+                  onClick={() => requestVerificationCode(values.channel)}
+                  disabled={busy || resendCountdown[values.channel] > 0}
+                >
+                  {requestingChannel === values.channel
+                    ? 'Requesting…'
+                    : values.channel === 'email'
+                      ? `Resend verification email${resendCountdown.email > 0 ? ` (${resendCountdown.email}s)` : ''}`
+                      : `Resend SMS OTP${resendCountdown.mobile > 0 ? ` (${resendCountdown.mobile}s)` : ''}`}
+                </button>
+                {resendCountdown[values.channel] > 0 && (
+                  <div className="v-alert" role="status">
+                    You can resend this code in {resendCountdown[values.channel]} seconds.
+                  </div>
+                )}
+              </>
             )}
           </form>
           <div className="vendor-auth-links">
@@ -434,7 +604,7 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
               </>
             ) : verify ? (
               <>
-                Already verified? <Link to="/vendor/login">Sign in</Link>
+                Already verified? {vendorLoginLink}
               </>
             ) : (
               <>

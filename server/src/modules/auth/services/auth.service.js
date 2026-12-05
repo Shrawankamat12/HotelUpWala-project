@@ -7,7 +7,6 @@ import { normalizeMobile } from '../../../utils/phone.js';
 import { randomToken, sha256 } from '../../../utils/crypto.js';
 import { sendOtp, verifyOtp } from './otp.service.js';
 import { assertSmsEnabled } from '../../../services/sms/index.js';
-import logger from '../../../config/logger.js';
 import { sendMail } from '../../../services/emailService.js';
 import { resetPasswordEmail } from '../../../templates/email.js';
 import { startSession, revokeAllForUser } from './token.service.js';
@@ -16,6 +15,7 @@ import { audit } from '../../audit/services/audit.service.js';
 const MAX_FAILED = 5;
 const LOCK_MS = 15 * 60_000;
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', env.isTest ? 4 : 12); // equalises timing for unknown accounts
+const maskMobile = (mobile) => (mobile ? `${'*'.repeat(Math.max(0, mobile.length - 4))}${mobile.slice(-4)}` : '');
 
 export async function findByIdentifier(identifier) {
   const id = String(identifier).trim();
@@ -33,28 +33,10 @@ async function createUser(data) {
     throw e;
   }
 }
-function sendInitialOtps(user) {
-  const channels = env.SMS_ENABLED ? ['mobile', 'email'] : ['email'];
-  const deliveries = channels.map((channel) =>
-    sendOtp({ user, channel, purpose: OTP_PURPOSE.REGISTER }),
-  );
-  void Promise.allSettled(deliveries).then((results) => {
-    results.forEach((result, index) => {
-      if (result.status === 'rejected') {
-        logger.warn('[auth] Initial verification delivery failed', {
-          channel: channels[index],
-          code: result.reason?.code || result.reason?.name || 'DELIVERY_FAILED',
-        });
-      }
-    });
-  });
-  return channels;
-}
 
 export async function registerCustomer(body) {
   const user = await createUser({ name: body.name, email: body.email, mobile: body.mobile, password: body.password, role: ROLES.CUSTOMER });
-  const otpSentTo = sendInitialOtps(user);
-  return { user, otpSentTo, verificationPending: true };
+  return { user, otpSentTo: [], verificationPending: true };
 }
 
 export async function registerVendor(body) {
@@ -65,8 +47,7 @@ export async function registerVendor(body) {
       businessEmail: body.businessEmail || body.email, businessMobile: body.businessMobile || body.mobile, businessAddress: body.businessAddress,
     });
   } catch (e) { await User.deleteOne({ _id: user._id }); throw e; } // no orphan user without a vendor profile
-  const otpSentTo = sendInitialOtps(user);
-  return { user, otpSentTo, verificationPending: true };
+  return { user, otpSentTo: [], verificationPending: true };
 }
 
 export async function verifyContact({ identifier, channel, otp }) {
@@ -89,11 +70,11 @@ export async function verifyContact({ identifier, channel, otp }) {
 export async function resendOtp({ identifier, channel }) {
   if (channel === 'mobile') assertSmsEnabled();
   const { user } = await findByIdentifier(identifier);
-  if (!user || user.role === ROLES.ADMIN) return { sent: true }; // do not reveal whether the account exists
+  if (!user || user.role === ROLES.ADMIN) return { sent: true, resendAfterSeconds: 0 }; // do not reveal whether the account exists
   const already = channel === 'email' ? user.emailVerified : user.mobileVerified;
-  if (already) return { sent: true };
-  await sendOtp({ user, channel, purpose: OTP_PURPOSE.VERIFY_CONTACT });
-  return { sent: true };
+  if (already) return { sent: true, resendAfterSeconds: 0 };
+  const result = await sendOtp({ user, channel, purpose: OTP_PURPOSE.VERIFY_CONTACT });
+  return { sent: true, resendAfterSeconds: result.resendAfterSeconds };
 }
 
 export async function login(audience, { identifier, password }, req) {
@@ -111,9 +92,14 @@ export async function login(audience, { identifier, password }, req) {
   if (audience !== ROLES.ADMIN && !user.emailVerified && !user.mobileVerified) {
     const message = env.SMS_ENABLED
       ? 'Please verify your mobile number or email with a verification code before signing in.'
-      : 'Your account is awaiting verification. Phone verification is temporarily unavailable; verify your email or try again after SMS is enabled.';
+      : 'Your account is awaiting verification. Open Account Verification to request an email code; phone verification is temporarily unavailable.';
     throw new ApiError(403, message, 'UNVERIFIED_ACCOUNT', {
       recommendedChannel: env.SMS_ENABLED ? 'mobile' : 'email',
+      email: user.email,
+      maskedMobile: maskMobile(user.mobile),
+      smsEnabled: env.SMS_ENABLED,
+      emailVerified: Boolean(user.emailVerified),
+      mobileVerified: Boolean(user.mobileVerified),
     });
   }
   await User.updateOne({ _id: user._id }, { $set: { failedLoginAttempts: 0, lastLogin: new Date() }, $unset: { lockUntil: 1 } });

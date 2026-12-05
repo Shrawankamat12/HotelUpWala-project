@@ -20,6 +20,7 @@ import VendorLayout, { VendorOnlyLayout } from '../layouts/VendorLayout.jsx';
 const VendorRoutes = [
   { path: '/vendor/login', element: <VendorAuthPage mode="login" /> },
   { path: '/vendor/register', element: <VendorAuthPage mode="register" /> },
+  { path: '/vendor/verify-account', element: <VendorAuthPage mode="verify" /> },
   { path: '/vendor/verify-otp', element: <VendorAuthPage mode="verify" /> },
   { path: '/vendor/forgot-password', element: <VendorAuthPage mode="forgot" /> },
   { path: '/vendor/reset-password', element: <VendorAuthPage mode="reset" /> },

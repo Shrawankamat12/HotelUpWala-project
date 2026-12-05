@@ -48,7 +48,7 @@ Request path: `route → validate (Zod) → authenticate → authorize / require
 
 - **Passwords** bcrypt (cost 12; 4 in tests), 8–72 chars with letter+digit (admins 12+); generic login errors and constant-time dummy compare for unknown accounts; 5 failures → 15-minute lock.
 - **JWT** access (15 min) carries `role`, `tokenVersion`, session id; every request re-loads the user (status check) and verifies the session is not revoked. **Refresh** tokens: JWT signed with a separate secret, stored as SHA-256 hash, rotated on each use, family revocation on re-use, HttpOnly + SameSite=Strict + Secure (production) cookies scoped per audience.
-- **OTP** CSPRNG 6 digits, HMAC-hashed, 10-min expiry, 5 attempts, one-time use, 30-s resend cooldown, 5 per hour; OTPs are never in API responses. Registration persists the account and returns before background delivery; `SMS_ENABLED=false` skips SMS without weakening verification.
+- **OTP** CSPRNG 6 digits, HMAC-hashed, 10-min expiry, 5 attempts, one-time use, 30-s resend cooldown, 5 per hour; OTPs are never in API responses. Registration persists the account without sending a code; the account-verification page requests one. `SMS_ENABLED=false` disables mobile OTP without weakening email verification.
 - **Vendor verification** is checked on protected vendor routes as well as login; unverified vendor tokens cannot access the vendor portal, and approval/moderation checks remain separate.
 - **Password reset** random 256-bit token (hash stored), 30 min, single use, older links invalidated, same response for unknown e-mails, revokes all sessions.
 - **Helmet**, **CORS allow-list** (`CLIENT_URL`), body limit 1 MB, **rate limiting**, **NoSQL-injection defence** (`$`/dotted keys stripped from bodies/params; Zod drops unknown keys and rejects non-string values; filters built only from validated primitives), regex input escaped.
@@ -82,7 +82,7 @@ Request path: `route → validate (Zod) → authenticate → authorize / require
 
 - **Payments**: `modules/payments/providers/` — `razorpay.js` (official SDK; local HMAC verification) and `mock.js` (dev/test only). Selected by `PAYMENT_PROVIDER`. Without credentials the Razorpay provider returns `503 PAYMENT_NOT_CONFIGURED` — it never fakes success.
 - **SMS**: `msg91` (HTTP API) or `console` (dev/test; captured in an outbox).
-- **E-mail**: Nodemailer SMTP; without `EMAIL_HOST` messages are logged/captured, not sent.
+- **E-mail**: Nodemailer SMTP; production verification requires working `EMAIL_HOST` configuration. Without it, verification returns `503 EMAIL_DELIVERY_UNAVAILABLE`; OTP content is not logged or captured in production.
 - **Files**: Cloudinary when configured, otherwise local `uploads/` (non-production only).
 
 ## 7. Scaling notes / known architectural limits

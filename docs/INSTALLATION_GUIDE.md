@@ -32,6 +32,7 @@ CLIENT_URL=http://localhost:5173          # comma-separated CORS allow-list
 PAYMENT_PROVIDER=mock                      # development/test only
 SMS_ENABLED=true                            # defaults to true; set false to temporarily disable phone OTP
 SMS_PROVIDER=console                       # OTPs are printed in the server log
+EMAIL_HOST=                                 # optional locally; required for production email verification
 ```
 Generate secrets (required in production, ephemeral random values are used in development):
 
@@ -78,7 +79,7 @@ Each test file creates and drops its own throw-away database (`hw_test_*`); noth
 
 1. MongoDB Atlas / replica set; IP allow-list; backups.
 2. All secrets set (server refuses to start otherwise); `NODE_ENV=production`; behind HTTPS (cookies are `Secure`; `trust proxy` is enabled).
-3. `PAYMENT_PROVIDER=razorpay` with live keys; SMTP configured; Cloudinary configured (local uploads are disabled in production). For SMS, set `SMS_ENABLED=false` to keep phone OTP unavailable, or set `SMS_ENABLED=true`, `SMS_PROVIDER=msg91`, `MSG91_AUTH_KEY`, and `MSG91_TEMPLATE_ID`.
+3. `PAYMENT_PROVIDER=razorpay` with live keys; working SMTP configured for email verification; Cloudinary configured (local uploads are disabled in production). For SMS, set `SMS_ENABLED=false` to keep phone OTP unavailable, or set `SMS_ENABLED=true`, `SMS_PROVIDER=msg91`, `MSG91_AUTH_KEY`, and `MSG91_TEMPLATE_ID`.
 4. `CLIENT_URL` = exact frontend origins.
 5. Do **not** run the seed. Create the admin with `create-admin`, then set commission, platform fee, tax slabs and policies in `PATCH /admin/settings` (the shipped tax values are placeholders), and replace the placeholder legal CMS pages (`isDemoContent`).
 6. Multiple instances: add a shared rate-limit store and the Socket.IO Redis adapter.

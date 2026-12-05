@@ -13,11 +13,13 @@ export async function sendMail({ to, subject, html, text }) {
   try {
     const info = await transporter.sendMail({ from: env.EMAIL_FROM, to, subject, html, text: text || html?.replace(/<[^>]+>/g, ' ') });
     if (!env.EMAIL_HOST) {
-      emailOutbox.push({ to, subject, html, text });
-      if (emailOutbox.length > 200) emailOutbox.shift();
+      if (!env.isProd) {
+        emailOutbox.push({ to, subject, html, text });
+        if (emailOutbox.length > 200) emailOutbox.shift();
+      }
       if (!env.isTest) logger.info(`[email:not-sent (SMTP not configured)] to=${to} subject="${subject}"`);
     }
-    return { sent: Boolean(env.EMAIL_HOST), messageId: info.messageId };
+    return { sent: Boolean(env.EMAIL_HOST) || !env.isProd, messageId: info.messageId };
   } catch (e) {
     logger.error('Email failed', to, subject, e.message);
     return { sent: false, error: e.message };

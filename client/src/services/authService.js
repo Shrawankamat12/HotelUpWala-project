@@ -4,6 +4,8 @@ const prefixOf = (audience) =>
   audience === 'vendor' ? '/vendor/auth' : audience === 'admin' ? '/admin/auth' : '/auth';
 
 export const authApi = {
+  verificationOptions: (audience) =>
+    apiFor(audience).get(`${prefixOf(audience)}/verification-options`).then((r) => r.data.data),
   register: (audience, payload) =>
     apiFor(audience).post(`${prefixOf(audience)}/register`, payload).then((r) => r.data.data),
   verifyOtp: (audience, payload) =>

@@ -19,6 +19,11 @@ export const auditQuery = c.pageQuery.extend({ actorId: c.objectId.optional(), a
 const perms = z.array(z.enum(PERMISSIONS)).max(PERMISSIONS.length);
 export const createAdminBody = z.object({ name: c.name, email: c.email, mobile: c.mobile.optional(), password: z.string().min(12, 'Admin passwords need at least 12 characters').max(72).refine((v) => /[A-Za-z]/.test(v) && /\d/.test(v), 'Include letters and numbers'), permissions: perms, isSuperAdmin: z.boolean().optional() }).strict();
 export const updateAdminBody = z.object({ name: c.name.optional(), permissions: perms.optional(), status: z.enum(['active', 'blocked', 'suspended']).optional(), isSuperAdmin: z.boolean().optional() }).strict().refine((b) => Object.keys(b).length > 0, 'Nothing to update');
+export const userVerificationQuery = z.object({ email: c.email }).strict();
+export const verifyUserEmailBody = z.object({
+  email: c.email,
+  reason: z.string().trim().min(10).max(500),
+}).strict();
 export const contactQuery = c.pageQuery.extend({ status: z.enum(['new', 'in_progress', 'resolved', 'spam']).optional() }).strict();
 export const contactUpdate = z.object({ status: z.enum(['new', 'in_progress', 'resolved', 'spam']).optional(), adminNote: z.string().max(500).optional() }).strict();
 export const adminTicketQuery = c.pageQuery.extend({ status: z.enum(['open', 'in_progress', 'resolved', 'closed']).optional(), priority: z.enum(['low', 'normal', 'high']).optional(), category: z.string().max(20).optional() }).strict();

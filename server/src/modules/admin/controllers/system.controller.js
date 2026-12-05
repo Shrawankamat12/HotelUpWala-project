@@ -1,7 +1,7 @@
 import { asyncHandler } from '../../../utils/asyncHandler.js';
 import { ok, created, paginated } from '../../../utils/response.js';
 import ApiError from '../../../utils/ApiError.js';
-import { User, AuditLog, ContactMessage, SupportTicket, Notification, Settings } from '../../../models/index.js';
+import { User, Vendor, AuditLog, ContactMessage, SupportTicket, Notification, Settings } from '../../../models/index.js';
 import { PERMISSIONS } from '../../../constants/index.js';
 import { getSettings, updateSettings } from '../../../services/settingsService.js';
 import { notify } from '../../notifications/services/notification.service.js';
@@ -66,6 +66,65 @@ export const updateAdmin = asyncHandler(async (req, res) => {
   await u.save(); await revokeAllForUser(u._id, 'admin_updated');
   await audit(req, { action: 'admin.update', entityType: 'User', entityId: u._id, before, after: { permissions: u.permissions, status: u.status, isSuperAdmin: u.isSuperAdmin } });
   ok(res, u.toJSON());
+});
+
+// ------------------------------------------------------------ customer/vendor email verification
+export const userVerificationStatus = asyncHandler(async (req, res) => {
+  const user = await User.findOne({ email: req.valid.query.email })
+    .select('email role emailVerified mobileVerified')
+    .lean();
+  if (!user) throw ApiError.notFound('Account not found', 'ACCOUNT_NOT_FOUND');
+
+  const result = {
+    userId: user._id,
+    email: user.email,
+    accountType: user.role,
+    emailVerified: Boolean(user.emailVerified),
+    mobileVerified: Boolean(user.mobileVerified),
+  };
+  if (user.role === 'vendor') {
+    const vendor = await Vendor.findOne({ userId: user._id }).select('approvalStatus kycStatus').lean();
+    result.vendor = vendor
+      ? { approvalStatus: vendor.approvalStatus, kycStatus: vendor.kycStatus }
+      : null;
+  }
+  ok(res, result);
+});
+
+export const verifyUserEmail = asyncHandler(async (req, res) => {
+  const { email, reason } = req.valid.body;
+  const user = await User.findOne({ email }).select('email role emailVerified mobileVerified');
+  if (!user) throw ApiError.notFound('Account not found', 'ACCOUNT_NOT_FOUND');
+  if (!['customer', 'vendor'].includes(user.role)) {
+    throw ApiError.forbidden('Manual email verification is limited to customer and vendor accounts', 'ACCOUNT_ROLE_NOT_SUPPORTED');
+  }
+
+  const wasVerified = Boolean(user.emailVerified);
+  if (!wasVerified) {
+    await User.updateOne(
+      { _id: user._id, emailVerified: { $ne: true } },
+      { $set: { emailVerified: true } },
+    );
+  }
+  const updated = await User.findById(user._id).select('email role emailVerified mobileVerified').lean();
+  if (!updated?.emailVerified) throw ApiError.conflict('Email verification status could not be updated', 'VERIFICATION_UPDATE_FAILED');
+
+  await audit(req, {
+    action: 'user.email.verify.manual',
+    entityType: 'User',
+    entityId: user._id,
+    before: { emailVerified: wasVerified, accountType: user.role },
+    after: { emailVerified: true, accountType: user.role },
+    summary: reason,
+  });
+  ok(res, {
+    userId: updated._id,
+    email: updated.email,
+    accountType: updated.role,
+    emailVerified: true,
+    mobileVerified: Boolean(updated.mobileVerified),
+    alreadyVerified: wasVerified,
+  });
 });
 
 // ------------------------------------------------------------ inbox: contact messages & support tickets

@@ -48,7 +48,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('registration and pending authentication while SMS is disabled', () => {
-  it('creates a customer response without waiting for email delivery or scheduling SMS', async () => {
+  it('creates a customer response without starting OTP delivery', async () => {
     const user = { _id: '000000000000000000000001', email: 'customer@example.com', mobile: '9876500001' };
     vi.spyOn(User, 'create').mockResolvedValue(user);
 
@@ -60,14 +60,13 @@ describe('registration and pending authentication while SMS is disabled', () => 
     }));
 
     expect(result.user).toBe(user);
-    expect(result.otpSentTo).toEqual(['email']);
+    expect(result.otpSentTo).toEqual([]);
     expect(result.verificationPending).toBe(true);
-    expect(sendOtpMock).toHaveBeenCalledTimes(1);
-    expect(sendOtpMock.mock.calls[0][0].channel).toBe('email');
+    expect(sendOtpMock).not.toHaveBeenCalled();
     expect(JSON.stringify(result)).not.toMatch(/\b\d{6}\b/);
   });
 
-  it('creates a vendor and returns without waiting for OTP delivery', async () => {
+  it('creates a vendor without starting OTP delivery', async () => {
     const user = { _id: '000000000000000000000002', email: 'vendor@example.com', mobile: '9876500002' };
     vi.spyOn(User, 'create').mockResolvedValue(user);
     vi.spyOn(Vendor, 'create').mockResolvedValue({ userId: user._id });
@@ -81,9 +80,9 @@ describe('registration and pending authentication while SMS is disabled', () => 
     }));
 
     expect(result.user).toBe(user);
-    expect(result.otpSentTo).toEqual(['email']);
+    expect(result.otpSentTo).toEqual([]);
     expect(Vendor.create).toHaveBeenCalledOnce();
-    expect(sendOtpMock.mock.calls[0][0].channel).toBe('email');
+    expect(sendOtpMock).not.toHaveBeenCalled();
   });
 
   it('does not create another account or start OTP delivery for a duplicate', async () => {
@@ -103,6 +102,8 @@ describe('registration and pending authentication while SMS is disabled', () => 
     const pending = {
       role: 'customer',
       status: 'active',
+      email: 'pending@example.com',
+      mobile: '9876500003',
       emailVerified: false,
       mobileVerified: false,
       comparePassword: vi.fn().mockResolvedValue(true),
@@ -115,7 +116,14 @@ describe('registration and pending authentication while SMS is disabled', () => 
     })).rejects.toMatchObject({
       status: 403,
       code: 'UNVERIFIED_ACCOUNT',
-      details: { recommendedChannel: 'email' },
+      details: {
+        recommendedChannel: 'email',
+        email: 'pending@example.com',
+        maskedMobile: '******0003',
+        smsEnabled: false,
+        emailVerified: false,
+        mobileVerified: false,
+      },
     });
     expect(startSessionMock).not.toHaveBeenCalled();
 

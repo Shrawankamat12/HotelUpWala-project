@@ -17,9 +17,19 @@ describe('Customer registration, OTP verification and login', () => {
 
     const blocked = await api().post('/api/v1/auth/login').send({ identifier: 'asha.rao@example.com', password: reg.password });
     expect(blocked.status).toBe(403); expect(blocked.body.error.code).toBe('UNVERIFIED_ACCOUNT');
+    expect(blocked.body.error.details).toMatchObject({
+      recommendedChannel: 'mobile',
+      emailVerified: false,
+      mobileVerified: false,
+    });
+    expect(blocked.body.data?.accessToken).toBeUndefined();
+    expect(blocked.headers['set-cookie']).toBeUndefined();
 
     const bad = await api().post('/api/v1/auth/verify-otp').send({ identifier: '9876511111', channel: 'mobile', otp: '000000' });
     expect(bad.status).toBe(400);
+    const mobileResend = await api().post('/api/v1/auth/resend-otp').send({ identifier: reg.email, channel: 'mobile' });
+    expect(mobileResend.status).toBe(200);
+    expect(mobileResend.body.data.resendAfterSeconds).toBe(30);
     const otp = await waitForOtp('9876511111');
     expect(otp).toMatch(/^\d{6}$/);
     const good = await api().post('/api/v1/auth/verify-otp').send({ identifier: '9876511111', channel: 'mobile', otp });
@@ -38,10 +48,54 @@ describe('Customer registration, OTP verification and login', () => {
   });
   it('email OTP also verifies', async () => {
     await api().post('/api/v1/auth/register').send({ name: 'Ravi K', email: 'ravi@example.com', mobile: '9876522222', password: 'Sup3rSecret', acceptTerms: true });
+    expect((await api().post('/api/v1/auth/resend-otp').send({ identifier: 'ravi@example.com', channel: 'email' })).status).toBe(200);
     const otp = await waitForEmailOtp('ravi@example.com');
     expect(otp).toBeTruthy();
     expect((await api().post('/api/v1/auth/verify-otp').send({ identifier: 'ravi@example.com', channel: 'email', otp })).status).toBe(200);
     expect((await M.User.findOne({ email: 'ravi@example.com' })).emailVerified).toBe(true);
+  });
+  it('resumes pending customer and vendor verification only after valid credentials, then preserves pending vendor approval', async () => {
+    const customer = { name: 'Resume Customer', email: 'resume.customer@example.com', mobile: '9876571001', password: 'Sup3rSecret', acceptTerms: true };
+    expect((await api().post('/api/v1/auth/register').send(customer)).status).toBe(201);
+    expect((await api().post('/api/v1/auth/login').send({ identifier: customer.email, password: 'WrongPassword1' })).status).toBe(401);
+    const customerPending = await api().post('/api/v1/auth/login').send({ identifier: customer.email, password: customer.password });
+    expect(customerPending.status).toBe(403);
+    expect(customerPending.body.error.code).toBe('UNVERIFIED_ACCOUNT');
+    expect(customerPending.body.error.details).toMatchObject({
+      email: customer.email,
+      emailVerified: false,
+      mobileVerified: false,
+      recommendedChannel: customerPending.body.error.details.smsEnabled ? 'mobile' : 'email',
+    });
+    expect(customerPending.body.data?.accessToken).toBeUndefined();
+    expect(customerPending.headers['set-cookie']).toBeUndefined();
+    const customerRequest = await api().post('/api/v1/auth/resend-otp').send({ identifier: customer.email, channel: 'email' });
+    expect(customerRequest.body.data.resendAfterSeconds).toBe(30);
+    const customerOtp = await waitForEmailOtp(customer.email);
+    expect((await api().post('/api/v1/auth/verify-otp').send({ identifier: customer.email, channel: 'email', otp: customerOtp })).status).toBe(200);
+    expect((await api().post('/api/v1/auth/login').send({ identifier: customer.email, password: customer.password })).status).toBe(200);
+
+    const vendor = { name: 'Resume Vendor', email: 'resume.vendor@example.com', mobile: '9876571002', password: 'Sup3rSecret', businessName: 'Resume Hotel', acceptTerms: true };
+    expect((await api().post('/api/v1/vendor/auth/register').send(vendor)).status).toBe(201);
+    expect((await api().post('/api/v1/vendor/auth/login').send({ identifier: vendor.email, password: 'WrongPassword1' })).status).toBe(401);
+    const vendorPending = await api().post('/api/v1/vendor/auth/login').send({ identifier: vendor.email, password: vendor.password });
+    expect(vendorPending.status).toBe(403);
+    expect(vendorPending.body.error.code).toBe('UNVERIFIED_ACCOUNT');
+    expect(vendorPending.body.error.details).toMatchObject({
+      email: vendor.email,
+      emailVerified: false,
+      mobileVerified: false,
+      recommendedChannel: vendorPending.body.error.details.smsEnabled ? 'mobile' : 'email',
+    });
+    expect(vendorPending.body.data?.accessToken).toBeUndefined();
+    expect(vendorPending.headers['set-cookie']).toBeUndefined();
+    expect((await api().post('/api/v1/vendor/auth/resend-otp').send({ identifier: vendor.email, channel: 'email' })).status).toBe(200);
+    const vendorOtp = await waitForEmailOtp(vendor.email);
+    expect((await api().post('/api/v1/vendor/auth/verify-otp').send({ identifier: vendor.email, channel: 'email', otp: vendorOtp })).status).toBe(200);
+    const vendorLogin = await api().post('/api/v1/vendor/auth/login').send({ identifier: vendor.email, password: vendor.password });
+    expect(vendorLogin.status).toBe(200);
+    expect(vendorLogin.body.data.vendor.approvalStatus).toBe('pending');
+    expect((await M.Vendor.findOne({ businessEmail: vendor.email })).approvalStatus).toBe('pending');
   });
   it('rejects duplicate email/mobile (race-safe unique indexes) and weak input', async () => {
     const dup = await api().post('/api/v1/auth/register').send(reg);
@@ -55,14 +109,12 @@ describe('Customer registration, OTP verification and login', () => {
   it('lets existing pending customer and vendor accounts request and complete verification', async () => {
     const customer = { name: 'Pending Customer', email: 'pending.customer@example.com', mobile: '9876570001', password: 'Sup3rSecret', acceptTerms: true };
     expect((await api().post('/api/v1/auth/register').send(customer)).status).toBe(201);
-    await waitForOtp(customer.mobile);
     expect((await api().post('/api/v1/auth/resend-otp').send({ identifier: customer.email, channel: 'mobile' })).status).toBe(200);
     const customerOtp = await waitForOtp(customer.mobile);
     expect((await api().post('/api/v1/auth/verify-otp').send({ identifier: customer.email, channel: 'mobile', otp: customerOtp })).status).toBe(200);
 
     const vendor = { name: 'Pending Vendor', email: 'pending.vendor@example.com', mobile: '9876570002', password: 'Sup3rSecret', businessName: 'Pending Hotel', acceptTerms: true };
     expect((await api().post('/api/v1/vendor/auth/register').send(vendor)).status).toBe(201);
-    await waitForOtp(vendor.mobile);
     expect((await api().post('/api/v1/vendor/auth/resend-otp').send({ identifier: vendor.email, channel: 'mobile' })).status).toBe(200);
     const vendorOtp = await waitForOtp(vendor.mobile);
     expect((await api().post('/api/v1/vendor/auth/verify-otp').send({ identifier: vendor.email, channel: 'mobile', otp: vendorOtp })).status).toBe(200);
@@ -72,6 +124,7 @@ describe('Customer registration, OTP verification and login', () => {
   });
   it('OTP attempt limit locks the code', async () => {
     await api().post('/api/v1/auth/register').send({ name: 'Limit Test', email: 'limit@example.com', mobile: '9876544444', password: 'Sup3rSecret', acceptTerms: true });
+    expect((await api().post('/api/v1/auth/resend-otp').send({ identifier: 'limit@example.com', channel: 'mobile' })).status).toBe(200);
     const real = await waitForOtp('9876544444');
     for (let i = 0; i < 5; i += 1) await api().post('/api/v1/auth/verify-otp').send({ identifier: '9876544444', channel: 'mobile', otp: real === '111111' ? '222222' : '111111' });
     const after = await api().post('/api/v1/auth/verify-otp').send({ identifier: '9876544444', channel: 'mobile', otp: real });
@@ -160,6 +213,7 @@ describe('Vendor and admin authentication', () => {
     expect(r.status).toBe(201);
     const v = await M.Vendor.findOne({ businessEmail: 'vik@hotel.com' });
     expect(v.approvalStatus).toBe('pending'); expect(v.kycStatus).toBe('not_submitted');
+    expect((await api().post('/api/v1/vendor/auth/resend-otp').send({ identifier: 'vik@hotel.com', channel: 'mobile' })).status).toBe(200);
     await api().post('/api/v1/vendor/auth/verify-otp').send({ identifier: '9876555555', channel: 'mobile', otp: await waitForOtp('9876555555') });
     const login = await api().post('/api/v1/vendor/auth/login').send({ identifier: 'vik@hotel.com', password: 'Sup3rSecret' });
     expect(login.status).toBe(200); expect(login.body.data.vendor.approvalStatus).toBe('pending');

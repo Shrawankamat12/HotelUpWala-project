@@ -22,6 +22,10 @@ describe('SMS-disabled authentication', () => {
   });
 
   it('returns HTTP 503 for mobile OTP verification and resend without accepting a code', async () => {
+    const options = await api().get('/api/v1/auth/verification-options');
+    expect(options.status).toBe(200);
+    expect(options.body.data.smsEnabled).toBe(false);
+
     const verifyMobile = await api().post('/api/v1/auth/verify-otp').send({
       identifier: '9876500001',
       channel: 'mobile',

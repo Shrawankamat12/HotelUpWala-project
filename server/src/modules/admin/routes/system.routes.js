@@ -56,4 +56,6 @@ r.get('/permissions', ...adminGuard('admins.manage'), sys.permissions);
 r.get('/admins', ...adminGuard('admins.manage'), validate({ query: pageQuery }), sys.listAdmins);
 r.post('/admins', ...adminGuard('admins.manage'), validate({ body: sv.createAdminBody }), sys.createAdmin);
 r.patch('/admins/:id', ...adminGuard('admins.manage'), validate({ params: idParam, body: sv.updateAdminBody }), sys.updateAdmin);
+r.get('/users/verification-status', ...adminGuard('admins.manage'), validate({ query: sv.userVerificationQuery }), sys.userVerificationStatus);
+r.post('/users/verify-email', ...adminGuard('admins.manage'), validate({ body: sv.verifyUserEmailBody }), sys.verifyUserEmail);
 export default r;

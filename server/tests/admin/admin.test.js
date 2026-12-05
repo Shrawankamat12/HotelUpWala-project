@@ -43,6 +43,73 @@ describe('Admin permission model', () => {
   });
 });
 
+describe('Admin account email verification', () => {
+  it('limits status lookup and verification to admins.manage and preserves vendor moderation', async () => {
+    const admin = await makeAdmin();
+    const limited = await makeAdmin({ isSuperAdmin: false, permissions: [] });
+    const customer = await makeUser('customer', {
+      email: 'manual.customer@example.com',
+      emailVerified: false,
+      mobileVerified: false,
+    });
+    const vendorCaller = await makeVendor();
+    const vendorUser = await makeUser('vendor', {
+      email: 'manual.vendor@example.com',
+      emailVerified: false,
+      mobileVerified: true,
+    });
+    const vendor = await M.Vendor.create({
+      userId: vendorUser._id,
+      businessName: 'Manual Verification Hotel',
+      ownerName: vendorUser.name,
+      businessEmail: vendorUser.email,
+      businessMobile: vendorUser.mobile,
+      approvalStatus: 'pending',
+      kycStatus: 'not_submitted',
+    });
+    const statusPath = (email) => `/api/v1/admin/users/verification-status?email=${encodeURIComponent(email)}`;
+    const verify = (who, body) => api().post('/api/v1/admin/users/verify-email').set(bearer(who.token)).send(body);
+    const body = { email: customer.email, reason: 'Identity reviewed by support' };
+
+    expect((await api().get(statusPath(customer.email))).status).toBe(401);
+    expect((await api().get(statusPath(customer.email)).set(bearer(limited.token))).status).toBe(403);
+    expect((await api().get(statusPath(customer.email)).set(bearer(vendorCaller.token))).status).toBe(403);
+    expect((await api().post('/api/v1/admin/users/verify-email').send(body)).status).toBe(401);
+    expect((await verify(limited, body)).status).toBe(403);
+    expect((await verify(admin, body)).status).toBe(200);
+    expect((await verify(admin, { email: customer.email })).status).toBe(400);
+    expect((await M.User.findById(customer._id)).mobileVerified).toBe(false);
+
+    const vendorStatus = await api().get(statusPath(vendorUser.email)).set(bearer(admin.token));
+    expect(vendorStatus.status).toBe(200);
+    expect(vendorStatus.body.data).toMatchObject({
+      accountType: 'vendor',
+      emailVerified: false,
+      mobileVerified: true,
+      vendor: { approvalStatus: 'pending', kycStatus: 'not_submitted' },
+    });
+    const vendorVerified = await verify(admin, {
+      email: vendorUser.email,
+      reason: 'Vendor identity reviewed by support',
+    });
+    expect(vendorVerified.status).toBe(200);
+    expect(vendorVerified.body.data).toMatchObject({
+      accountType: 'vendor',
+      emailVerified: true,
+      mobileVerified: true,
+    });
+    const savedVendor = await M.Vendor.findById(vendor._id);
+    expect(savedVendor.approvalStatus).toBe('pending');
+    expect(savedVendor.kycStatus).toBe('not_submitted');
+    expect((await verify(admin, {
+      email: 'missing.account@example.com',
+      reason: 'Identity reviewed by support',
+    })).status).toBe(404);
+    expect(await M.User.countDocuments({ email: 'missing.account@example.com' })).toBe(0);
+    expect(await M.AuditLog.countDocuments({ action: 'user.email.verify.manual' })).toBe(2);
+  });
+});
+
 describe('Admin dashboard, customers, bookings', () => {
   it('dashboard totals reflect real data; customer search/block/unblock revokes access immediately', async () => {
     const a = await makeAdmin(); const v = await makeVendor(); const c = await makeCustomer(); const base = (await api().get('/api/v1/admin/dashboard').set(bearer(a.token))).body.data;
