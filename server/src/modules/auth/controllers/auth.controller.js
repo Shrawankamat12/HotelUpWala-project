@@ -2,6 +2,7 @@ import { asyncHandler } from '../../../utils/asyncHandler.js';
 import { ok, created } from '../../../utils/response.js';
 import ApiError from '../../../utils/ApiError.js';
 import { User, Vendor } from '../../../models/index.js';
+import env from '../../../config/env.js';
 import * as auth from '../services/auth.service.js';
 import { cookieName, cookieOptions, rotateSession, revokeFamilyByToken, revokeAllForUser, revokeFamily } from '../services/token.service.js';
 
@@ -14,7 +15,10 @@ export const authController = (audience) => ({
   register: asyncHandler(async (req, res) => {
     const body = req.valid.body;
     const r = audience === 'vendor' ? await auth.registerVendor(body) : await auth.registerCustomer(body);
-    created(res, { user: safe(r.user), otpSentTo: r.otpSentTo, message: 'Account created. Verify your mobile/email with the OTP to sign in.' });
+    const message = env.SMS_ENABLED
+      ? 'Account created. Verify your mobile/email with the OTP to sign in.'
+      : 'Account created. Phone verification is temporarily unavailable. Verify your email with the OTP to sign in.';
+    created(res, { user: safe(r.user), otpSentTo: r.otpSentTo, message });
   }),
   login: asyncHandler(async (req, res) => {
     const r = await auth.login(audience, req.valid.body, req);

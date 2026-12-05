@@ -1,7 +1,7 @@
 import { OTPVerification } from '../../../models/index.js';
 import { randomOtp, hashOtp, timingSafeEqualStr, randomToken } from '../../../utils/crypto.js';
 import ApiError from '../../../utils/ApiError.js';
-import { sendOtpSms } from '../../../services/sms/index.js';
+import { assertSmsEnabled, sendOtpSms } from '../../../services/sms/index.js';
 import { sendMail } from '../../../services/emailService.js';
 import { otpEmail } from '../../../templates/email.js';
 
@@ -11,6 +11,7 @@ const MAX_PER_HOUR = 5;
 
 /** Create + deliver an OTP. Enforces a resend cooldown and an hourly cap per target. */
 export async function sendOtp({ user, channel, purpose }) {
+  if (channel === 'mobile') assertSmsEnabled();
   const target = channel === 'email' ? user.email : user.mobile;
   if (!target) throw ApiError.badRequest(`No ${channel} on this account`, 'NO_TARGET');
   const last = await OTPVerification.findOne({ target, purpose }).sort({ createdAt: -1 }).lean();

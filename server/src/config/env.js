@@ -29,6 +29,10 @@ const schema = z.object({
   EMAIL_PASSWORD: z.string().optional(),
   EMAIL_FROM: z.string().default('HotelUpWala <no-reply@hotelupwala.local>'),
   SMS_PROVIDER: z.enum(['console', 'msg91']).default('console'),
+  SMS_ENABLED: z.preprocess(
+    (v) => (v === undefined || v === '' ? 'true' : String(v).toLowerCase()),
+    z.enum(['true', 'false']).transform((v) => v === 'true'),
+  ),
   MSG91_AUTH_KEY: z.string().optional(),
   MSG91_TEMPLATE_ID: z.string().optional(),
   ENABLE_JOBS: bool(true),
@@ -67,8 +71,12 @@ if (isProd && env.PAYMENT_PROVIDER === 'mock') {
   console.error('FATAL: PAYMENT_PROVIDER=mock is not allowed in production.');
   process.exit(1);
 }
-if (isProd && env.SMS_PROVIDER === 'console') {
+if (isProd && env.SMS_ENABLED && env.SMS_PROVIDER !== 'msg91') {
   console.error('FATAL: SMS_PROVIDER=console is not allowed in production (OTPs would only be logged).');
+  process.exit(1);
+}
+if (isProd && env.SMS_ENABLED && (!env.MSG91_AUTH_KEY?.trim() || !env.MSG91_TEMPLATE_ID?.trim())) {
+  console.error('FATAL: MSG91_AUTH_KEY and MSG91_TEMPLATE_ID are required when SMS_ENABLED=true in production.');
   process.exit(1);
 }
 

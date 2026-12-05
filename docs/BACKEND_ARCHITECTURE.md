@@ -54,7 +54,7 @@ Request path: `route → validate (Zod) → authenticate → authorize / require
 - **Uploads**: type allow-list + **magic-byte verification** (never trust Content-Type), size limits (5 MB images, 8 MB documents), KYC files stored privately (Cloudinary `authenticated` type or non-served local folder) and delivered only via an audited admin endpoint with short-lived signed access.
 - **Object-level authorisation** everywhere (see §2), **no sensitive data in responses** (hashes, KYC URLs, bank/PAN ciphertext, other users’ contact data, vendor commission to guests, raw gateway payloads).
 - **Audit trail**: append-only `AuditLog` for admin/vendor-sensitive actions (approvals, KYC/bank views, commission, settings, payouts, refunds, report exports, role changes…).
-- **Production guards**: server refuses to start without strong secrets, with `PAYMENT_PROVIDER=mock`, or `SMS_PROVIDER=console`; seed script refuses to run.
+- **Production guards**: server refuses to start without strong secrets or with `PAYMENT_PROVIDER=mock`. When `SMS_ENABLED=true`, production requires `SMS_PROVIDER=msg91` and MSG91 credentials; when SMS is disabled, phone OTP send/verification is unavailable. The seed script refuses to run.
 - **CMS HTML** is passed through an allow-list sanitiser; **CSV exports** neutralise spreadsheet formulas; **e-mail templates** escape all values.
 
 ## 4. Concurrency & consistency strategy

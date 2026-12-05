@@ -6,6 +6,7 @@ import { ROLES, USER_STATUS, OTP_PURPOSE } from '../../../constants/index.js';
 import { normalizeMobile } from '../../../utils/phone.js';
 import { randomToken, sha256 } from '../../../utils/crypto.js';
 import { sendOtp, verifyOtp } from './otp.service.js';
+import { assertSmsEnabled } from '../../../services/sms/index.js';
 import { sendMail } from '../../../services/emailService.js';
 import { resetPasswordEmail } from '../../../templates/email.js';
 import { startSession, revokeAllForUser } from './token.service.js';
@@ -58,6 +59,7 @@ export async function registerVendor(body) {
 }
 
 export async function verifyContact({ identifier, channel, otp }) {
+  if (channel === 'mobile') assertSmsEnabled();
   const { user } = await findByIdentifier(identifier);
   // Same response for unknown accounts and wrong codes (no account enumeration through this endpoint).
   if (!user) throw ApiError.badRequest('Invalid or expired code', 'OTP_INVALID');
@@ -74,6 +76,7 @@ export async function verifyContact({ identifier, channel, otp }) {
 }
 
 export async function resendOtp({ identifier, channel }) {
+  if (channel === 'mobile') assertSmsEnabled();
   const { user } = await findByIdentifier(identifier);
   if (!user || user.role === ROLES.ADMIN) return { sent: true }; // do not reveal whether the account exists
   const already = channel === 'email' ? user.emailVerified : user.mobileVerified;

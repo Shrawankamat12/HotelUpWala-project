@@ -30,6 +30,7 @@ PORT=5000
 MONGODB_URI=mongodb://127.0.0.1:27017/hotelupwala?replicaSet=rs0
 CLIENT_URL=http://localhost:5173          # comma-separated CORS allow-list
 PAYMENT_PROVIDER=mock                      # development/test only
+SMS_ENABLED=true                            # defaults to true; set false to temporarily disable phone OTP
 SMS_PROVIDER=console                       # OTPs are printed in the server log
 ```
 Generate secrets (required in production, ephemeral random values are used in development):
@@ -38,7 +39,7 @@ Generate secrets (required in production, ephemeral random values are used in de
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"   # JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, COOKIE_SECRET
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"   # ENCRYPTION_KEY (64 hex chars, encrypts bank/PAN)
 ```
-Full variable list: `.env.example` (PORT, NODE_ENV, MONGODB_URI, CLIENT_URL, JWT_*, ACCESS/REFRESH_TOKEN_EXPIRY, COOKIE_SECRET, ENCRYPTION_KEY, CLOUDINARY_*, PAYMENT_PROVIDER, RAZORPAY_*, EMAIL_*, SMS_PROVIDER, MSG91_*, ENABLE_JOBS, LOG_LEVEL). Never commit `.env`.
+Full variable list: `.env.example` (PORT, NODE_ENV, MONGODB_URI, CLIENT_URL, JWT_*, ACCESS/REFRESH_TOKEN_EXPIRY, COOKIE_SECRET, ENCRYPTION_KEY, CLOUDINARY_*, PAYMENT_PROVIDER, RAZORPAY_*, EMAIL_*, SMS_ENABLED, SMS_PROVIDER, MSG91_*, ENABLE_JOBS, LOG_LEVEL). Never commit `.env`.
 
 ## 4. Seed demo data and create the first admin
 
@@ -77,7 +78,7 @@ Each test file creates and drops its own throw-away database (`hw_test_*`); noth
 
 1. MongoDB Atlas / replica set; IP allow-list; backups.
 2. All secrets set (server refuses to start otherwise); `NODE_ENV=production`; behind HTTPS (cookies are `Secure`; `trust proxy` is enabled).
-3. `PAYMENT_PROVIDER=razorpay` with live keys; `SMS_PROVIDER=msg91`; SMTP configured; Cloudinary configured (local uploads are disabled in production).
+3. `PAYMENT_PROVIDER=razorpay` with live keys; SMTP configured; Cloudinary configured (local uploads are disabled in production). For SMS, set `SMS_ENABLED=false` to keep phone OTP unavailable, or set `SMS_ENABLED=true`, `SMS_PROVIDER=msg91`, `MSG91_AUTH_KEY`, and `MSG91_TEMPLATE_ID`.
 4. `CLIENT_URL` = exact frontend origins.
 5. Do **not** run the seed. Create the admin with `create-admin`, then set commission, platform fee, tax slabs and policies in `PATCH /admin/settings` (the shipped tax values are placeholders), and replace the placeholder legal CMS pages (`isDemoContent`).
 6. Multiple instances: add a shared rate-limit store and the Socket.IO Redis adapter.
