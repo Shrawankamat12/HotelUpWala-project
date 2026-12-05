@@ -1,6 +1,11 @@
 {
   "projectType": "webapp",
-  "setup": [],
+  "setup": [
+    {
+      "command": "npm",
+      "args": ["--version"]
+    }
+  ],
   "assertions": [
     {
       "name": "production-build",
