@@ -97,6 +97,8 @@ export default function AuthPage({ mode }) {
   const auth = useAuth("customer");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [verificationPending, setVerificationPending] = useState(false);
+  const [verificationChannel, setVerificationChannel] = useState("mobile");
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -120,6 +122,7 @@ export default function AuthPage({ mode }) {
   const submit = async (event) => {
     event.preventDefault();
     setError("");
+    setVerificationPending(false);
     setBusy(true);
     try {
       if (mode === "login") {
@@ -154,14 +157,9 @@ export default function AuthPage({ mode }) {
           password: form.password,
           acceptTerms: true,
         });
-        const channels = data.otpSentTo || [];
-        const channel = channels.includes("mobile")
-          ? "mobile"
-          : channels[0] || "mobile";
-        toast.success("Account created. Verify your contact to sign in.");
-        navigate(
-          `/verify-otp?identifier=${encodeURIComponent(form.mobile.trim())}&channel=${channel}`,
-        );
+        toast.success(data.message || "Registration successful. Verification is pending.");
+        const smsQuery = data.smsEnabled === false ? "&smsEnabled=false" : "";
+        navigate(`/login?registered=1${smsQuery}`, { replace: true });
       } else if (mode === "verify") {
         if (!/^\d{6}$/.test(form.otp))
           throw new Error("Enter the 6-digit code we sent you.");
@@ -197,8 +195,16 @@ export default function AuthPage({ mode }) {
         navigate("/login", { replace: true });
       }
     } catch (err) {
-      const message =
+      const apiError = err.response?.data?.error;
+      if (mode === "login" && apiError?.code === "UNVERIFIED_ACCOUNT") {
+        setVerificationPending(true);
+        setVerificationChannel(apiError.details?.recommendedChannel || "mobile");
+      }
+      let message =
         err.message && !err.response ? err.message : extractError(err);
+      if (mode === "register" && apiError?.code === "ALREADY_REGISTERED") {
+        message = `${message}. Sign in to continue; if verification is pending, continue from the login page.`;
+      }
       setError(message);
       if (err.response) toast.error(message);
     } finally {
@@ -234,9 +240,25 @@ export default function AuthPage({ mode }) {
         }
       >
         <form className="auth-form" onSubmit={submit}>
+          {searchParams.get("registered") === "1" && (
+            <p className="auth-hint" role="status">
+              {searchParams.get("smsEnabled") === "false"
+                ? "Registration successful. Verification is pending. Phone verification is temporarily unavailable; email verification can still be requested."
+                : "Registration successful. Verification is pending. Sign in after verifying your email or mobile number."}
+            </p>
+          )}
           {error && (
             <p className="form-error" role="alert">
               {error}
+            </p>
+          )}
+          {verificationPending && (
+            <p className="auth-hint">
+              <Link
+                to={`/verify-otp?identifier=${encodeURIComponent(form.identifier.trim())}&channel=${verificationChannel}`}
+              >
+                Continue account verification
+              </Link>
             </p>
           )}
           <label className="form-field">
@@ -351,8 +373,8 @@ export default function AuthPage({ mode }) {
             {busy ? "Creating account…" : "Create account"}
           </button>
           <p className="auth-hint">
-            <ShieldCheck size={15} /> We’ll send you a one-time code to verify
-            your contact.
+            <ShieldCheck size={15} /> Your account remains pending until you
+            verify your email or mobile number.
           </p>
         </form>
       </AuthShell>

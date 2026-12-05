@@ -16,9 +16,15 @@ export const authController = (audience) => ({
     const body = req.valid.body;
     const r = audience === 'vendor' ? await auth.registerVendor(body) : await auth.registerCustomer(body);
     const message = env.SMS_ENABLED
-      ? 'Account created. Verify your mobile/email with the OTP to sign in.'
-      : 'Account created. Phone verification is temporarily unavailable. Verify your email with the OTP to sign in.';
-    created(res, { user: safe(r.user), otpSentTo: r.otpSentTo, message });
+      ? 'Registration successful. Verification is pending; verification codes are being sent in the background.'
+      : 'Registration successful. Verification is pending. Phone verification is temporarily unavailable; email verification can still be requested.';
+    created(res, {
+      user: safe(r.user),
+      otpSentTo: r.otpSentTo,
+      verificationPending: true,
+      smsEnabled: env.SMS_ENABLED,
+      message,
+    });
   }),
   login: asyncHandler(async (req, res) => {
     const r = await auth.login(audience, req.valid.body, req);

@@ -40,6 +40,9 @@ export const requirePermission = (...perms) => (req, _res, next) => {
 /** Attach req.vendor for the authenticated vendor user. The vendor id is ALWAYS derived from the token, never from input. */
 export const loadVendor = async (req, _res, next) => {
   try {
+    if (!req.user.emailVerified && !req.user.mobileVerified) {
+      throw ApiError.forbidden('Please verify your email or mobile before accessing the vendor portal.', 'UNVERIFIED_ACCOUNT');
+    }
     const vendor = await Vendor.findOne({ userId: req.user._id });
     if (!vendor) throw ApiError.forbidden('No vendor profile for this account', 'NO_VENDOR_PROFILE');
     req.vendor = vendor; next();

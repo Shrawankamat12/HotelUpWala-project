@@ -31,10 +31,14 @@ With dates, only hotels that have a room type free for **every night** and large
 ## 3. Key flows with examples
 
 ```bash
-# 1 register → OTP (SMS_PROVIDER=console prints the OTP in the server log in development) → verify → login
+# 1 registration returns as soon as the account is saved; initial OTP delivery runs in the background
+#   SMS_ENABLED=false skips SMS. Verification is still required before login.
 curl -X POST $API/auth/register -H 'content-type: application/json' \
   -d '{"name":"Asha Rao","email":"asha@example.com","mobile":"9876511111","password":"Sup3rSecret","acceptTerms":true}'
-curl -X POST $API/auth/verify-otp -H 'content-type: application/json' -d '{"identifier":"9876511111","channel":"mobile","otp":"123456"}'
+#   Use the same resend endpoint for existing pending accounts; OTP values are never returned by the API.
+curl -X POST $API/auth/resend-otp -H 'content-type: application/json' -d '{"identifier":"asha@example.com","channel":"mobile"}'
+#   Replace <received-6-digit-code> with the actual code delivered by the selected channel.
+curl -X POST $API/auth/verify-otp -H 'content-type: application/json' -d '{"identifier":"asha@example.com","channel":"mobile","otp":"<received-6-digit-code>"}'
 curl -i -X POST $API/auth/login -H 'content-type: application/json' -d '{"identifier":"asha@example.com","password":"Sup3rSecret"}'
 
 # 2 search with dates, then price the stay (server-side; send NO prices)

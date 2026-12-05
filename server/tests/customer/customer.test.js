@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { startApp, stopApp, api, bearer, makeCustomer, makeVendor, makeAdmin, makeHotel, futureDate, lastOtp, M } from '../helpers/index.js';
+import { startApp, stopApp, api, bearer, makeCustomer, makeVendor, makeAdmin, makeHotel, futureDate, waitForOtp, M } from '../helpers/index.js';
 import { stay, book, payAndVerify } from '../helpers/booking.js';
 import { mockGateway } from '../../src/modules/payments/providers/index.js';
 
@@ -16,7 +16,7 @@ describe('Customer profile and addresses', () => {
     expect(u.body.data.user.name).toBe('New Name'); expect(u.body.data.verificationRequired).toEqual([]);
     const e = await api().patch('/api/v1/customer/profile').set(bearer(c.token)).send({ mobile: '9123456780' });
     expect(e.body.data.verificationRequired).toEqual(['mobile']); expect(e.body.data.user.mobileVerified).toBe(false);
-    expect(lastOtp('9123456780')).toMatch(/^\d{6}$/);
+    expect(await waitForOtp('9123456780')).toMatch(/^\d{6}$/);
     expect((await api().patch('/api/v1/customer/profile').set(bearer(c.token)).send({ email: other.user.email })).status).toBe(409);
     expect((await api().patch('/api/v1/customer/profile').set(bearer(c.token)).send({ role: 'admin' })).status).toBe(400);
     expect((await api().patch('/api/v1/customer/profile').set(bearer(c.token)).send({ mobile: '12345' })).status).toBe(400);

@@ -70,3 +70,14 @@ export async function makeHotel(vendor, { city = 'Goa', approvalStatus = 'approv
 export const futureDate = (n) => toISODate(addDays(todayIST(), n));
 export const lastOtp = (mobile) => [...smsOutbox].reverse().find((s) => s.mobile === mobile)?.otp;
 export const lastEmailOtp = (to) => { const m = [...emailOutbox].reverse().find((e) => e.to === to && /verification code/i.test(e.subject)); return m?.html.match(/letter-spacing:6px;font-weight:bold">(\d{6})/)?.[1]; };
+async function waitForValue(read, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const value = read();
+    if (value) return value;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  return read();
+}
+export const waitForOtp = (mobile, timeoutMs) => waitForValue(() => lastOtp(mobile), timeoutMs);
+export const waitForEmailOtp = (email, timeoutMs) => waitForValue(() => lastEmailOtp(email), timeoutMs);

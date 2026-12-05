@@ -1,0 +1,102 @@
+{
+  "planHash": "82eb7101f272e90c9dc4581731f9790f0c54569dfb2bd98c7cb73605513077ea",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-12-05T07:04:43.6309608Z",
+  "retryCount": 0,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 0,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "production-sms-disabled-config",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "",
+        "durationMs": 503
+      },
+      {
+        "name": "api-ping-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n{\u0022success\u0022:true,\u0022data\u0022:{\u0022pong\u0022:true}}",
+        "durationMs": 3963
+      },
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E hotelupwala-server@1.0.0 test\r\n\u003E vitest run tests/auth/registration-fast.test.js tests/auth/sms-disabled.test.js\r\n\r\n\r\n RUN  v5.1.2 D:/HotelUpWala/HotelUpWala-Backend/hotelupwala/server\r\n\r\n\r\n Test Files  2 passed (2)\r\n      Tests  7 passed (7)\r\n   Start at  12:34:37\r\n   Duration  5.69s (import 83%, transform 12%, tests 4%, setup 1%)\r\n\r\n    Isolate  2 workers spawned \u00B7 ~417ms startup each (spawn \u002B environment, per file)\r\n             at least ~417ms faster with isolate: false \u2014 reuses workers across files instead of one per file\r\n\r\n",
+        "durationMs": 7420,
+        "testResults": {
+          "testFramework": "vitest",
+          "runnerDetectedFrom": "package_json",
+          "testsTotal": 7,
+          "testsPassed": 7,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": false
+        }
+      }
+    ],
+    "executions": [
+      {
+        "source": "production-sms-disabled-config",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "args": [
+          "--input-type=module",
+          "-e",
+          "Object.assign(process.env,{NODE_ENV:\u0027production\u0027,MONGODB_URI:\u0027mongodb://127.0.0.1/test\u0027,JWT_ACCESS_SECRET:\u0027a\u0027.repeat(48),JWT_REFRESH_SECRET:\u0027b\u0027.repeat(48),COOKIE_SECRET:\u0027c\u0027.repeat(48),ENCRYPTION_KEY:\u0027d\u0027.repeat(64),PAYMENT_PROVIDER:\u0027razorpay\u0027,SMS_ENABLED:\u0027false\u0027,SMS_PROVIDER:\u0027console\u0027});const {default:env}=await import(\u0027./src/config/env.js\u0027);if(env.SMS_ENABLED!==false||env.SMS_PROVIDER!==\u0027console\u0027)process.exit(1)"
+        ],
+        "cwd": "D:\\HotelUpWala\\HotelUpWala-Backend\\hotelupwala\\server",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "api-ping-200",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "args": [
+          "--input-type=module",
+          "-e",
+          "Object.assign(process.env,{NODE_ENV:\u0027test\u0027,MONGODB_URI:\u0027mongodb://127.0.0.1/test\u0027,SMS_ENABLED:\u0027false\u0027,SMS_PROVIDER:\u0027console\u0027,PAYMENT_PROVIDER:\u0027mock\u0027});const {default:app}=await import(\u0027./src/app.js\u0027);app.listen(5107)"
+        ],
+        "cwd": "D:\\HotelUpWala\\HotelUpWala-Backend\\hotelupwala\\server",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "test",
+          "--",
+          "tests/auth/registration-fast.test.js",
+          "tests/auth/sms-disabled.test.js"
+        ],
+        "cwd": "D:\\HotelUpWala\\HotelUpWala-Backend\\hotelupwala\\server",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      }
+    ]
+  }
+}

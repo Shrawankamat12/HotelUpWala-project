@@ -12,4 +12,7 @@ process.env.SMS_PROVIDER = 'console';
 process.env.ENABLE_JOBS = 'false';
 process.env.CLIENT_URL = 'http://localhost:5173';
 process.env.VENDOR_CLIENT_URL = 'http://localhost:5174';
+process.env.EMAIL_HOST = '';
+process.env.EMAIL_USER = '';
+process.env.EMAIL_PASSWORD = '';
 process.env.RAZORPAY_WEBHOOK_SECRET = 'whsec_test_webhook_secret';

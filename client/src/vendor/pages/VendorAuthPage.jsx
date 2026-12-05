@@ -19,6 +19,8 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
   const auth = useAuth('vendor');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [verificationPending, setVerificationPending] = useState(false);
+  const [verificationChannel, setVerificationChannel] = useState('mobile');
   const [values, setValues] = useState({
     name: '',
     ownerName: '',
@@ -40,6 +42,7 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
   const submit = async (event) => {
     event.preventDefault();
     setError('');
+    setVerificationPending(false);
     setBusy(true);
     try {
       if (mode === 'login') {
@@ -61,14 +64,13 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
           businessMobile: values.businessMobile.trim() || undefined,
           acceptTerms: true,
         });
-        const channels = data?.otpSentTo || [];
-        const channel = channels.includes('mobile') ? 'mobile' : channels[0] || 'mobile';
-        toast.success('Application created. Verify your contact to continue.');
-        const verificationPath = `/vendor/verify-otp?identifier=${encodeURIComponent(values.mobile.trim())}&channel=${channel}`;
+        toast.success(data?.message || 'Registration successful. Verification is pending.');
+        const smsQuery = data?.smsEnabled === false ? '&smsEnabled=false' : '';
+        const loginPath = `/vendor/login?registered=1${smsQuery}`;
         if (vendorPortalUrl) {
-          window.location.assign(`${vendorPortalUrl}${verificationPath}`);
+          window.location.assign(`${vendorPortalUrl}${loginPath}`);
         } else {
-          navigate(verificationPath);
+          navigate(loginPath, { replace: true });
         }
         return;
       }
@@ -98,10 +100,18 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
       toast.success('Contact verified. You can now sign in.');
       navigate('/vendor/login', { replace: true });
     } catch (requestError) {
-      const message =
+      const apiError = requestError.response?.data?.error;
+      if (mode === 'login' && apiError?.code === 'UNVERIFIED_ACCOUNT') {
+        setVerificationPending(true);
+        setVerificationChannel(apiError.details?.recommendedChannel || 'mobile');
+      }
+      let message =
         requestError.message && !requestError.response
           ? requestError.message
           : extractError(requestError, 'We could not complete that request.');
+      if (mode === 'register' && apiError?.code === 'ALREADY_REGISTERED') {
+        message = `${message}. Sign in to continue; if verification is pending, continue from the login page.`;
+      }
       setError(message);
       if (requestError.response) toast.error(message);
     } finally {
@@ -191,10 +201,25 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
                     : 'Good to see you again.'}
           </h2>
           <p>{subtitle}</p>
+          {mode === 'login' && query.get('registered') === '1' && (
+            <div className="v-alert success" role="status">
+              {query.get('smsEnabled') === 'false'
+                ? 'Registration successful. Verification is pending. Phone verification is temporarily unavailable; email verification can still be requested.'
+                : 'Registration successful. Verification is pending. Sign in after verifying your email or mobile number.'}
+            </div>
+          )}
           {error && (
             <div className="v-alert error" role="alert">
               {error}
             </div>
+          )}
+          {mode === 'login' && verificationPending && (
+            <Link
+              className="v-link"
+              to={`/vendor/verify-otp?identifier=${encodeURIComponent(values.identifier.trim())}&channel=${verificationChannel}`}
+            >
+              Continue account verification
+            </Link>
           )}
           <form className="vendor-auth-form" onSubmit={submit}>
             {register && (

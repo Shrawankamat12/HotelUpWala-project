@@ -7,6 +7,7 @@ import { normalizeMobile } from '../../../utils/phone.js';
 import { randomToken, sha256 } from '../../../utils/crypto.js';
 import { sendOtp, verifyOtp } from './otp.service.js';
 import { assertSmsEnabled } from '../../../services/sms/index.js';
+import logger from '../../../config/logger.js';
 import { sendMail } from '../../../services/emailService.js';
 import { resetPasswordEmail } from '../../../templates/email.js';
 import { startSession, revokeAllForUser } from './token.service.js';
@@ -32,18 +33,28 @@ async function createUser(data) {
     throw e;
   }
 }
-async function sendInitialOtps(user) {
-  const out = [];
-  for (const channel of ['mobile', 'email']) {
-    try { out.push(await sendOtp({ user, channel, purpose: OTP_PURPOSE.REGISTER })); } catch (e) { if (!e.isOperational) throw e; }
-  }
-  return out;
+function sendInitialOtps(user) {
+  const channels = env.SMS_ENABLED ? ['mobile', 'email'] : ['email'];
+  const deliveries = channels.map((channel) =>
+    sendOtp({ user, channel, purpose: OTP_PURPOSE.REGISTER }),
+  );
+  void Promise.allSettled(deliveries).then((results) => {
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') {
+        logger.warn('[auth] Initial verification delivery failed', {
+          channel: channels[index],
+          code: result.reason?.code || result.reason?.name || 'DELIVERY_FAILED',
+        });
+      }
+    });
+  });
+  return channels;
 }
 
 export async function registerCustomer(body) {
   const user = await createUser({ name: body.name, email: body.email, mobile: body.mobile, password: body.password, role: ROLES.CUSTOMER });
-  const otps = await sendInitialOtps(user);
-  return { user, otpSentTo: otps.map((o) => o.channel) };
+  const otpSentTo = sendInitialOtps(user);
+  return { user, otpSentTo, verificationPending: true };
 }
 
 export async function registerVendor(body) {
@@ -54,8 +65,8 @@ export async function registerVendor(body) {
       businessEmail: body.businessEmail || body.email, businessMobile: body.businessMobile || body.mobile, businessAddress: body.businessAddress,
     });
   } catch (e) { await User.deleteOne({ _id: user._id }); throw e; } // no orphan user without a vendor profile
-  const otps = await sendInitialOtps(user);
-  return { user, otpSentTo: otps.map((o) => o.channel) };
+  const otpSentTo = sendInitialOtps(user);
+  return { user, otpSentTo, verificationPending: true };
 }
 
 export async function verifyContact({ identifier, channel, otp }) {
@@ -98,7 +109,12 @@ export async function login(audience, { identifier, password }, req) {
   }
   if (user.status !== USER_STATUS.ACTIVE) throw ApiError.forbidden(`Your account is ${user.status}. Contact support.`, 'ACCOUNT_NOT_ACTIVE');
   if (audience !== ROLES.ADMIN && !user.emailVerified && !user.mobileVerified) {
-    throw ApiError.forbidden('Please verify your mobile number or email with the OTP we sent before signing in.', 'UNVERIFIED_ACCOUNT');
+    const message = env.SMS_ENABLED
+      ? 'Please verify your mobile number or email with a verification code before signing in.'
+      : 'Your account is awaiting verification. Phone verification is temporarily unavailable; verify your email or try again after SMS is enabled.';
+    throw new ApiError(403, message, 'UNVERIFIED_ACCOUNT', {
+      recommendedChannel: env.SMS_ENABLED ? 'mobile' : 'email',
+    });
   }
   await User.updateOne({ _id: user._id }, { $set: { failedLoginAttempts: 0, lastLogin: new Date() }, $unset: { lockUntil: 1 } });
   const tokens = await startSession(user, audience, req);
