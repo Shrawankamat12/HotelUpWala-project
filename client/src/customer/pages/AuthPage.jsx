@@ -19,6 +19,7 @@ import toast from "react-hot-toast";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { authApi } from "../../services/authService.js";
 import { extractError } from "../../utils/format.js";
+import { returnToPath } from "../utils/customerUtils.js";
 import {
   forgotPasswordSchema,
   loginSchema,
@@ -180,9 +181,7 @@ export default function AuthPage({ mode }) {
           password: form.password,
         });
         toast.success("Welcome back.");
-        navigate(location.state?.from?.pathname || "/account", {
-          replace: true,
-        });
+        navigate(returnToPath(location.state?.from), { replace: true });
       } else if (mode === "register") {
         const payload = {
           name: form.name,
