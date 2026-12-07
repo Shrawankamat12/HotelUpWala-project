@@ -115,11 +115,15 @@ describe('Webhooks: authenticity, idempotency, duplicates', () => {
 describe('Gateway failures and reconciliation', () => {
   it('if the gateway order cannot be created the hold is released immediately', async () => {
     const v = await makeVendor(); const c = await makeCustomer(); const { hotel, room } = await makeHotel(v.vendor, { totalRooms: 1 });
+    const idempotencyKey = 'gateway-order-retry';
     mockGateway.failNextOrders(1);
-    const r = await book(c, stay(hotel, room));
+    const r = await book(c, stay(hotel, room), idempotencyKey);
     expect(r.status).toBe(503); expect(r.body.error.code).toBe('GATEWAY_ERROR');
     const row = await invRow(room._id, 10); expect([row.availableRooms, row.reservedRooms]).toEqual([1, 0]);
-    expect((await book(c, stay(hotel, room))).status).toBe(201);                       // and the room can be booked straight away
+    const retry = await book(c, stay(hotel, room), idempotencyKey);
+    expect(retry.status).toBe(201);                                                    // same key starts a fresh booking after failed setup
+    expect(retry.body.data.duplicate).toBe(false);
+    expect(retry.body.data.booking.bookingStatus).toBe('payment_pending');
   });
   it('reconciliation finalises a payment whose webhook and client callback were both lost', async () => {
     const { id, orderId } = await newBooking(); mockGateway.simulatePayment(orderId);   // paid at the bank, nobody told us

@@ -9,6 +9,7 @@
 | Signature | `HMAC-SHA256(key_secret, "order_id|payment_id")`, compared in constant time (own implementation, as Razorpay documents) |
 | Authoritative check | after the signature, the server **fetches the payment from the gateway** and requires `order_id`, `amount`, `currency` to match the stored order and `status = captured` (authorized → captured via API). The booking is **never** confirmed from the browser’s word alone. |
 | Failure | `payment.failed` webhook / `POST /payments/failure` → `Payment.status = failed` + reason; booking stays `payment_pending` so the customer can retry on the same order until the hold expires |
+| Order setup failure | If gateway order creation fails, the unpaid hold is released. Retrying the checkout with the same idempotency key starts a fresh booking rather than replaying the failed one |
 | Webhook | `POST /payments/webhook`: HMAC-SHA256 of the **raw body** with `RAZORPAY_WEBHOOK_SECRET` (`X-Razorpay-Signature`); `WebhookEvent {gateway,eventId}` unique → duplicates return 200 `duplicate:true`; failed processing returns non-2xx so Razorpay retries (re-processing is idempotent) |
 | Events | `payment.captured`, `order.paid`, `payment.authorized`, `payment.failed`, `refund.processed`, `refund.failed` |
 | Reconciliation | job every 5 min + `POST /admin/payments/reconcile` → `fetchOrderPayments` for stale orders |

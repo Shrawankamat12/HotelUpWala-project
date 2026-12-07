@@ -85,7 +85,19 @@ const newBookingNumber = () => `HUW-${new Date().toISOString().slice(2, 10).repl
 export async function createBooking(user, input, idempotencyKey) {
   const settings = await getSettings();
   if (settings.requireVerifiedContactToBook && !user.emailVerified && !user.mobileVerified) throw ApiError.forbidden('Verify your mobile number or email before booking', 'UNVERIFIED_ACCOUNT');
-  if (idempotencyKey) { const prior = await Booking.findOne({ customerId: user._id, idempotencyKey }); if (prior) return { booking: prior, duplicate: true }; }
+  if (idempotencyKey) {
+    const prior = await Booking.findOne({ customerId: user._id, idempotencyKey });
+    if (prior && [S.FAILED, S.EXPIRED].includes(prior.bookingStatus)) {
+      await Booking.updateOne(
+        { _id: prior._id, customerId: user._id, idempotencyKey, bookingStatus: { $in: [S.FAILED, S.EXPIRED] } },
+        { $unset: { idempotencyKey: 1 } },
+      );
+      const current = await Booking.findOne({ customerId: user._id, idempotencyKey });
+      if (current) return { booking: current, duplicate: true };
+    } else if (prior) {
+      return { booking: prior, duplicate: true };
+    }
+  }
   const ctx = await buildQuote(user, input);
   const { hotel, room, vendor, quote, nights, qty } = ctx;
   const policy = room.cancellationPolicy?.rules?.length ? room.cancellationPolicy : hotel.cancellationPolicy;

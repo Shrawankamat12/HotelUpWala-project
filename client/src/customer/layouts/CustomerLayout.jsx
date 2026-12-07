@@ -7,7 +7,6 @@ import BrandLogo from '../../components/ui/BrandLogo.jsx';
 import NotificationBell from '../../components/ui/NotificationBell.jsx';
 import { VENDOR_PORTAL_URL } from '../../utils/constants.js';
 import { PROPERTY_TYPES } from '../../utils/constants.js';
-import { publicApi } from '../../services/publicService.js';
 import { resolveMediaUrl } from '../../utils/format.js';
 
 const navItems = [
@@ -19,7 +18,6 @@ export default function PublicLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [ddOpen, setDdOpen] = useState(false);
   const [propertyOpen, setPropertyOpen] = useState(false);
-  const [destinations, setDestinations] = useState([]);
   const propertyToggleRef = useRef(null);
   const propertyNavRef = useRef(null);
   const profileMenuRef = useRef(null);
@@ -31,20 +29,6 @@ export default function PublicLayout() {
   useEffect(() => {
     if (!auth.initialized && !auth.loading) auth.ensureSession();
   }, [auth]);
-
-  useEffect(() => {
-    let active = true;
-    publicApi.cities()
-      .then((cities) => {
-        if (active) setDestinations(Array.isArray(cities)
-          ? cities.filter((city) => city.popular && city.name && Number(city.hotels) > 0)
-          : []);
-      })
-      .catch(() => {
-        if (active) setDestinations([]);
-      });
-    return () => { active = false; };
-  }, []);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -280,10 +264,10 @@ export default function PublicLayout() {
         <Outlet />
       </main>
       <footer className="huw-footer" aria-label="HotelUpWala footer">
-        <div className={`wrap footer-grid${destinations.length ? ' has-destinations' : ''}`}>
+        <div className="wrap footer-grid">
           <div className="footer-brand">
             <BrandLogo />
-            <p>Explore hotel stays and find details to plan your next trip.</p>
+            <p>Thoughtfully chosen stays, effortless bookings, and more room to make every journey your own.</p>
           </div>
           <nav className="footer-links" aria-labelledby="footer-explore">
             <h4 id="footer-explore">Explore</h4>
@@ -294,16 +278,6 @@ export default function PublicLayout() {
             <Link to="/bookings">My Bookings</Link>
             <Link to="/wishlist">Wishlist</Link>
           </nav>
-          {destinations.length > 0 && (
-            <nav className="footer-links" aria-labelledby="footer-destinations">
-              <h4 id="footer-destinations">Popular Destinations</h4>
-              {destinations.slice(0, 6).map((destination) => (
-                <Link key={destination.id || destination.name} to={`/hotels?city=${encodeURIComponent(destination.name)}`}>
-                  Hotels in {destination.name}
-                </Link>
-              ))}
-            </nav>
-          )}
           <nav className="footer-links" aria-labelledby="footer-support">
             <h4 id="footer-support">Support &amp; Legal</h4>
             <Link to="/faq">FAQs</Link>
@@ -314,14 +288,15 @@ export default function PublicLayout() {
         </div>
         <div className="footer-bottom">
           <div className="wrap footer-bottom-inner">
-            <span>© {new Date().getFullYear()} HotelUpWala</span>
+            <span>© 2026 HotelUpWala. All rights reserved.</span>
             <span>Discover Stays. Book Comfort. Travel Better.</span>
             <button
               type="button"
               className="back-top"
+              aria-label="Back to top"
               onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
             >
-              Back to top <ArrowUp size={15} />
+              Back to Top <ArrowUp size={15} />
             </button>
           </div>
         </div>
