@@ -237,7 +237,7 @@ export async function previewCancellation(b, { now = new Date() } = {}) {
   if (![S.CONFIRMED, S.PENDING].includes(b.bookingStatus)) return { cancellable: false, reason: `A ${b.bookingStatus} booking cannot be cancelled` };
   if (hasCheckInPassed(b, now)) return { cancellable: false, reason: 'Check-in time has passed. Use a cancellation request.', canRequest: true };
   const c = computeRefund(b, { now });
-  return { cancellable: true, hoursBeforeCheckIn: c.hoursBeforeCheckIn, refundPercent: c.refundPercent, refundAmount: c.refundAmount, penaltyAmount: c.penaltyAmount, platformFeeNonRefundable: round2(b.platformFee + (b.taxSnapshot?.platformFeeTax || 0)), policy: b.cancellationPolicySnapshot };
+  return { cancellable: true, hoursBeforeCheckIn: c.hoursBeforeCheckIn, refundPercent: c.refundPercent, refundAmount: c.refundAmount, penaltyAmount: c.penaltyAmount, policy: b.cancellationPolicySnapshot };
 }
 
 /**

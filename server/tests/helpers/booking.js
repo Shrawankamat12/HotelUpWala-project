@@ -16,6 +16,6 @@ export const invRow = (roomId, d) => M.RoomInventory.findOne({ roomId, date: new
 
 import { CANCELLATION_PRESETS } from '../../src/constants/index.js';
 export const POLICY = (type) => ({ type, rules: CANCELLATION_PRESETS[type] });
-export const feeOf = (b) => b.body.data.booking.price.platformFee;
+export const feeOf = () => 0;
 export const totalOf = (b) => b.body.data.booking.price.totalAmount;
 export const cancelAs = (cust, id, reason = 'Plans changed') => api().post(`/api/v1/bookings/${id}/cancel`).set(bearer(cust.token)).send({ reason });

@@ -71,6 +71,20 @@ if (isProd && env.PAYMENT_PROVIDER === 'mock') {
   console.error('FATAL: PAYMENT_PROVIDER=mock is not allowed in production.');
   process.exit(1);
 }
+if (isProd && env.PAYMENT_PROVIDER === 'razorpay') {
+  if (!env.RAZORPAY_KEY_ID?.trim() || !env.RAZORPAY_KEY_SECRET?.trim()) {
+    console.error('FATAL: RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are required in production.');
+    process.exit(1);
+  }
+  if (!env.RAZORPAY_WEBHOOK_SECRET?.trim()) {
+    console.error('FATAL: RAZORPAY_WEBHOOK_SECRET is required in production.');
+    process.exit(1);
+  }
+  if (!/^rzp_live_[A-Za-z0-9]+$/.test(env.RAZORPAY_KEY_ID)) {
+    console.error('FATAL: Production Razorpay key must be a live key (rzp_live_*).');
+    process.exit(1);
+  }
+}
 if (isProd && env.SMS_ENABLED && env.SMS_PROVIDER !== 'msg91') {
   console.error('FATAL: SMS_PROVIDER=console is not allowed in production (OTPs would only be logged).');
   process.exit(1);

@@ -682,7 +682,7 @@
     justify-content: flex-start;
     align-items: flex-start;
     gap: 14px;
-    padding: 18px max(24px, calc((100vw - 1200px) / 2 + 20px)) 22px;
+    padding: 18px max(24px, calc((100vw - 1350px) / 2 + 24px)) 22px;
     box-shadow: 0 16px 30px #102a4326;
     border-top: 1px solid #edf1f5;
     max-height: 80vh;

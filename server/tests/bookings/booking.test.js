@@ -21,8 +21,8 @@ describe('Price calculation (server-side, never trusts the client)', () => {
     expect(d.subtotal).toBe(21000);
     expect(d.discount).toBe(0);
     // per-room nightly tariff = (10000 + 500) / 2 rooms = 5250 <= 7500 -> 5% slab (configurable default)
-    expect(d.taxes).toBe(1050); expect(d.platformFee).toBe(99);
-    expect(d.totalAmount).toBe(22149);
+    expect(d.taxes).toBe(1050); expect(d.platformFee).toBe(0);
+    expect(d.totalAmount).toBe(22050);
     expect(d.nights).toBe(2);
   });
   it('commission example: ₹5,000 at 15% = ₹750 commission, ₹4,250 to vendor', () => {
@@ -68,7 +68,7 @@ describe('Coupons: limits, minimum amount, maximum discount', () => {
       const r = await q(code); expect(r.status, code).toBe(422); expect(r.body.error.code).toBe(c2);
     }
     const flat = (await q('FLAT500')).body.data;
-    expect(flat.totalAmount).toBe(23109);   // 20000 - 500 discount + 18% on 19500 (tariff 9750/room/night > 7500 slab) + ₹99 fee
+    expect(flat.totalAmount).toBe(23010);   // 20000 - 500 discount + 18% on 19500 (tariff 9750/room/night > 7500 slab), no platform fee
     const val = await api().post('/api/v1/coupons/validate').set(bearer(c.token)).send(stay(hotel, room, { couponCode: 'FLAT500' }));
     expect(val.body.data.discount).toBe(500);
   });

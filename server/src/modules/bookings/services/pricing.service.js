@@ -33,10 +33,11 @@ export function computeQuote({ rows, qty, adults, children, room, settings, disc
     return { date: nightly[i].date, taxableAmount: taxable, ratePercent, amount: round2((taxable * ratePercent) / 100) };
   });
   const roomTax = round2(perNight.reduce((s, n) => s + n.amount, 0));
-  const platformFee = round2(settings.platformFee || 0);
-  const platformFeeTax = round2((platformFee * (settings.platformFeeTaxPercent || 0)) / 100);
-  const taxes = round2(roomTax + platformFeeTax);
-  const totalAmount = round2(subtotal - disc + taxes + platformFee);
+  // HotelUpWala does not charge a customer platform fee or gateway convenience fee.
+  const platformFee = 0;
+  const platformFeeTax = 0;
+  const taxes = round2(roomTax);
+  const totalAmount = round2(subtotal - disc + taxes);
 
   const commissionBase = round2(couponFundedBy === 'vendor' ? subtotal - disc : subtotal);
   const commissionAmount = round2((commissionBase * commissionPercent) / 100);

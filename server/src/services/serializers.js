@@ -6,7 +6,7 @@ export const customerBookingView = (b) => ({
   hotelId: b.hotelId, roomId: b.roomId, hotel: { name: b.hotelSnapshot?.hotelName, slug: b.hotelSnapshot?.slug, city: b.hotelSnapshot?.city, address: b.hotelSnapshot?.address, image: b.hotelSnapshot?.image, checkInTime: b.hotelSnapshot?.checkInTime, checkOutTime: b.hotelSnapshot?.checkOutTime, managedBy: b.hotelSnapshot?.vendorBusinessName },
   room: { name: b.priceSnapshot?.roomName, mealPlan: b.priceSnapshot?.mealPlan, bedType: b.priceSnapshot?.bedType },
   ...stayDates(b), nights: b.nights, roomQuantity: b.roomQuantity, adults: b.adults, children: b.children, guestDetails: b.guestDetails,
-  price: { roomCharges: b.priceSnapshot?.roomCharges, extraGuestCharges: b.priceSnapshot?.extraGuestCharges, subtotal: b.subtotal, discount: b.discount, coupon: b.couponSnapshot?.code, taxes: b.taxes, platformFee: b.platformFee, totalAmount: b.totalAmount, currency: 'INR' },
+  price: { roomCharges: b.priceSnapshot?.roomCharges, extraGuestCharges: b.priceSnapshot?.extraGuestCharges, subtotal: b.subtotal, discount: b.discount, coupon: b.couponSnapshot?.code, taxes: b.taxes, totalAmount: b.totalAmount, currency: 'INR' },
   cancellationPolicy: b.cancellationPolicySnapshot, cancellation: b.cancellationDetails && { ...b.cancellationDetails, reason: b.cancellationReason }, cancellationRequest: b.cancellationRequest?.status !== 'none' ? b.cancellationRequest : undefined,
   holdExpiresAt: b.bookingStatus === 'payment_pending' ? b.holdExpiresAt : undefined, invoiceNumber: b.invoice?.number, awaitingHotelConfirmation: b.bookingStatus === 'pending', createdAt: b.createdAt,
 });
@@ -35,7 +35,7 @@ export function invoiceView(b) {
       ...(b.discount ? [{ description: `Discount${b.couponSnapshot?.code ? ` (${b.couponSnapshot.code})` : ''}`, amount: -b.discount }] : []),
     ],
     taxes: [...byRate.values()].map((x) => ({ ratePercent: x.ratePercent, taxableAmount: Math.round(x.taxableAmount * 100) / 100, taxAmount: Math.round(x.taxAmount * 100) / 100 })),
-    platformFee: b.platformFee, totalTax: b.taxes, totalAmount: b.totalAmount, paymentStatus: b.paymentStatus, refundStatus: b.refundStatus,
+    totalTax: b.taxes, totalAmount: b.totalAmount, paymentStatus: b.paymentStatus, refundStatus: b.refundStatus,
     note: 'Invoice data for display; the legally valid tax invoice format must be confirmed with a tax adviser.',
   };
 }

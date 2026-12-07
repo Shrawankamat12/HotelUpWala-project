@@ -1,0 +1,182 @@
+/* Hotels listing page. Import AFTER search.css and content.css (see index.css). */
+
+.listing-page .listing-top {
+  margin-bottom: 22px;
+}
+
+/* ---------- Active filter chips ---------- */
+.listing-page .filter-chips {
+  align-items: center;
+  margin: 0 0 16px;
+}
+
+.listing-page .filter-chips button {
+  min-height: 30px;
+  padding: 5px 11px;
+  font-size: 11px;
+  transition: background .2s ease, border-color .2s ease;
+}
+
+.listing-page .filter-chips button:hover {
+  border-color: var(--or);
+  background: #fff3e6;
+}
+
+.listing-page .filter-chips .clear-all {
+  border-color: transparent;
+  background: transparent;
+  color: var(--navy);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- Result count + sort ---------- */
+.listing-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 18px;
+  padding: 12px 0;
+  border-top: 1px solid #e9edf0;
+  border-bottom: 1px solid #e9edf0;
+}
+
+.listing-count {
+  margin: 0;
+  flex: 0 0 auto;
+  color: #66788a;
+  font-size: 13px;
+}
+
+.listing-count strong {
+  color: var(--navy);
+  font-size: 15px;
+}
+
+.sort-pills {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.sort-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.sort-pills > span {
+  flex: 0 0 auto;
+  margin-right: 4px;
+  color: #758597;
+  font-size: 11px;
+}
+
+.sort-pills button {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 5px 13px;
+  border: 1px solid #dfe5e8;
+  border-radius: 30px;
+  background: #fff;
+  color: #4b6176;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .2s ease, color .2s ease, border-color .2s ease;
+}
+
+.sort-pills button:hover {
+  border-color: var(--or);
+  color: #b85a1a;
+}
+
+.sort-pills button.active {
+  border-color: var(--navy);
+  background: var(--navy);
+  color: #fff;
+}
+
+/* ---------- Results grid (3 columns on desktop) ---------- */
+.listing-results .hotel-grid.listing-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+/* ---------- Loading skeleton ---------- */
+.hotel-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 18px;
+  overflow: hidden;
+  border: 1px solid #e9edf0;
+  border-radius: 15px;
+  background: #fff;
+}
+
+.sk-image {
+  display: block;
+  height: 195px;
+}
+
+.sk-line {
+  display: block;
+  height: 12px;
+  margin: 0 18px;
+  border-radius: 6px;
+}
+
+.sk-image,
+.sk-line {
+  background: linear-gradient(90deg, #eef2f5 25%, #f7f9fa 50%, #eef2f5 75%);
+  background-size: 200% 100%;
+  animation: listing-shimmer 1.4s ease-in-out infinite;
+}
+
+.sk-line.w40 { width: 40%; }
+.sk-line.w60 { width: 60%; }
+.sk-line.w80 { width: 80%; height: 16px; }
+
+@keyframes listing-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1000px) {
+  .listing-results .hotel-grid.listing-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+@media (max-width: 760px) {
+  .listing-bar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sort-pills {
+    width: 100%;
+  }
+}
+
+@media (max-width: 620px) {
+  .listing-results .hotel-grid.listing-grid {
+    grid-template-columns: 1fr;
+  }
+  .sk-image {
+    height: 200px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk-image,
+  .sk-line {
+    animation: none;
+  }
+}

@@ -329,7 +329,8 @@ export function PaymentResultPage() {
           Accept current price &amp; continue
         </button>
       )}
-      {payment?.gateway === "mock" &&
+      {import.meta.env.DEV &&
+        payment?.gateway === "mock" &&
         status === "payment_pending" &&
         !needsQuoteConfirmation && (
           <div className="customer-panel mock-checkout-panel">

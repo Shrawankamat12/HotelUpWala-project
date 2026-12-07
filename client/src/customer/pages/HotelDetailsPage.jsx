@@ -10,6 +10,8 @@ import { customerImageUrl } from '../utils/media.js';
 import ErrorState from '../../components/ui/ErrorState.jsx';
 import { PageLoader } from '../../components/ui/LoadingState.jsx';
 import StarRating from '../../components/ui/StarRating.jsx';
+import HotelGallery from '../components/HotelGallery.jsx';
+import NearbyPlaces from '../components/NearbyPlaces.jsx';
 
 export default function HotelDetailPage() {
   const { idOrSlug } = useParams();
@@ -22,7 +24,6 @@ export default function HotelDetailPage() {
   const [error, setError] = useState('');
   const [wishlisted, setWishlisted] = useState(false);
   const [wishlistBusy, setWishlistBusy] = useState(false);
-  const [lightboxSrc, setLightboxSrc] = useState('');
   const searchKey = searchParams.toString();
   const detailParams = useMemo(() => {
     const currentParams = new URLSearchParams(searchKey);
@@ -123,23 +124,36 @@ export default function HotelDetailPage() {
           </button>
         </div>
       </div>
-      {images.length > 0 ? <div className={`detail-gallery gallery-count-${Math.min(images.length, 5)}`}>
-        {images.slice(0, 5).map((image, index) => <img key={`${image}-${index}`} src={image} alt={`${hotel.hotelName} view ${index + 1}`} onClick={() => setLightboxSrc(image)} style={{ cursor: 'pointer' }} />)}
-      </div> : <div className="detail-gallery-empty"><span>HotelUpWala</span><p>More photographs coming soon</p></div>}
-      {lightboxSrc && (
-        <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setLightboxSrc('')}
-        >
-          <img
-            src={lightboxSrc}
-            alt={hotel.hotelName}
-            className="max-w-full max-h-[90vh] rounded-xl shadow-2xl"
+      <HotelGallery images={images} hotelName={hotel.hotelName} />
+      {typeof hotel.latitude === 'number' && typeof hotel.longitude === 'number' && (
+        <section className="detail-location-after-gallery detail-location-section">
+          <div className="location-copy">
+            <span className="eyebrow">Explore the Location</span>
+            <h2>Find your way here</h2>
+            <p><MapPin size={16} /> {address || 'Location details coming soon'}</p>
+            <div className="location-coordinates">
+              <span>Latitude {hotel.latitude.toFixed(6)}</span>
+              <span>Longitude {hotel.longitude.toFixed(6)}</span>
+            </div>
+            <div className="location-actions">
+              <a className="huw-btn sm" href={`https://www.google.com/maps/search/?api=1&query=${hotel.latitude},${hotel.longitude}`} target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
+              <a className="huw-btn line sm" href={`https://www.openstreetmap.org/?mlat=${hotel.latitude}&mlon=${hotel.longitude}#map=15/${hotel.latitude}/${hotel.longitude}`} target="_blank" rel="noopener noreferrer">Open in OpenStreetMap</a>
+              <a className="location-directions" href={`https://www.google.com/maps/dir/?api=1&destination=${hotel.latitude},${hotel.longitude}`} target="_blank" rel="noopener noreferrer">Get Directions</a>
+            </div>
+          </div>
+          <iframe
+            className="property-location-map"
+            title={`Map location for ${hotel.hotelName}`}
+            src={`https://www.openstreetmap.org/export/embed.html?bbox=${hotel.longitude - 0.018},${hotel.latitude - 0.012},${hotel.longitude + 0.018},${hotel.latitude + 0.012}&layer=mapnik&marker=${hotel.latitude},${hotel.longitude}`}
+            loading="lazy"
           />
-        </div>
+        </section>
       )}
+      <NearbyPlaces
+        latitude={hotel.latitude}
+        longitude={hotel.longitude}
+        hotelName={hotel.hotelName}
+      />
       <div className="detail-columns">
         <div className="detail-main">
           {hotel.description && <section className="detail-section"><span className="eyebrow">A little about this place</span><h2>Make yourself at home.</h2><p className="detail-description">{hotel.description}</p></section>}
@@ -147,7 +161,8 @@ export default function HotelDetailPage() {
           {hotel.amenities?.length > 0 && <section className="detail-section"><h2>What this stay offers</h2><div className="amenity-grid">{hotel.amenities.map((amenity) => <span key={amenity.id || amenity.slug || amenity.name}><ShieldCheck size={17} /> {amenity.name || amenity}</span>)}</div></section>}
           {hotel.rooms?.length > 0 && <section className="detail-section"><span className="eyebrow">Room to settle in</span><h2>Choose your room</h2><div className="room-list">
             {hotel.rooms.map((room) => <article className="room-card" key={room.id}>
-              <div><h3>{room.roomName}</h3>{room.roomDescription && <p>{room.roomDescription}</p>}
+              {room.images?.[0] && <img className="room-card-image" src={customerImageUrl(room.images[0])} alt={`${room.roomName} at ${hotel.hotelName}`} />}
+              <div className="room-card-copy"><h3>{room.roomName}</h3>{room.roomDescription && <p>{room.roomDescription}</p>}
                 <div className="room-meta">{room.bedType && <span>{room.bedType}</span>}{room.maxGuests && <span>Up to {room.maxGuests} guests</span>}{room.roomSize && <span>{room.roomSize}</span>}{room.mealPlan && <span>{room.mealPlan.replace(/_/g, ' ')}</span>}</div>
                 {room.amenities?.length > 0 && <p className="room-amenities">{room.amenities.join(' · ')}</p>}
               </div>
@@ -171,21 +186,6 @@ export default function HotelDetailPage() {
             {hotel.policies?.childPolicy && <p>{hotel.policies.childPolicy}</p>}
             <p>Government-issued photo ID required at check-in · {hotel.policies?.petsAllowed ? 'Pets allowed' : 'Pets not allowed'} · {hotel.policies?.smokingAllowed ? 'Smoking allowed' : 'Non-smoking property'}</p>
           </div></section>
-          {typeof hotel.latitude === 'number' && typeof hotel.longitude === 'number' && (
-            <section className="detail-section">
-              <span className="eyebrow">Location</span>
-              <h2>Find your way here</h2>
-              <p><MapPin size={16} /> {address} ({hotel.latitude.toFixed(4)}, {hotel.longitude.toFixed(4)})</p>
-              <a
-                className="huw-btn line sm"
-                href={`https://www.openstreetmap.org/?mlat=${hotel.latitude}&mlon=${hotel.longitude}#map=15/${hotel.latitude}/${hotel.longitude}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Open in map
-              </a>
-            </section>
-          )}
           {reviews.length > 0 && <section className="detail-section"><span className="eyebrow">Words from guests</span><h2>Reviews</h2><div className="review-grid">
             {reviews.map((review) => <article className="review-card" key={review.id}><StarRating count={review.rating} /><h3>{review.title || 'A guest’s experience'}</h3><p>{review.comment}</p><small>{review.author?.name || 'HotelUpWala guest'}{review.verifiedStay ? ' · Verified stay' : ''}</small></article>)}
           </div></section>}

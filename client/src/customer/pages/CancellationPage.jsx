@@ -100,10 +100,6 @@ export function CancellationPage() {
               </strong>
             </span>
             <span>
-              Non-refundable platform fee
-              <strong>{inr(preview.platformFeeNonRefundable)}</strong>
-            </span>
-            <span>
               Penalty<strong>{inr(preview.penaltyAmount)}</strong>
             </span>
           </div>

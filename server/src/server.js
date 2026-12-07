@@ -6,6 +6,8 @@ import app from './app.js';
 
 async function main() {
   await connectDB();
+  const { getSettings } = await import('./services/settingsService.js');
+  await getSettings({ fresh: true });
   const server = http.createServer(app);
 
   const { initSockets } = await import('./sockets/index.js').catch(() => ({ initSockets: null }));

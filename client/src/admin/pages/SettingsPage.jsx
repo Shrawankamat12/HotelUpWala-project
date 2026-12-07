@@ -7,8 +7,6 @@ import { PageLoader } from '../../components/ui/LoadingState.jsx';
 import { extractError } from '../../utils/format.js';
 
 const settingFields = [
-  ['platformFee', 'Platform fee (INR)', 'number'],
-  ['platformFeeTaxPercent', 'Platform fee tax (%)', 'number'],
   ['taxLabel', 'Tax label', 'text'],
   ['holdMinutes', 'Payment hold (minutes)', 'number'],
   ['settlementDelayDays', 'Settlement delay (days)', 'number'],

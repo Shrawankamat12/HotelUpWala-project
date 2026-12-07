@@ -6,7 +6,6 @@ export default function PriceBreakdown({ quote }) {
   const extraGuest = quote.extraGuestCharges ?? 0;
   const discount = quote.discount ?? 0;
   const taxes = quote.taxes ?? 0;
-  const platformFee = quote.platformFee ?? 0;
   const total = quote.totalAmount ?? 0;
 
   return (
@@ -34,10 +33,6 @@ export default function PriceBreakdown({ quote }) {
       <div className="flex justify-between">
         <span>Taxes & GST</span>
         <span className="font-medium text-navy">{inr(taxes)}</span>
-      </div>
-      <div className="flex justify-between">
-        <span>Platform fee</span>
-        <span className="font-medium text-navy">{inr(platformFee)}</span>
       </div>
       <div className="flex justify-between items-center pt-3 mt-2 border-t border-slate-200 text-base font-bold text-navy">
         <span>Total Payable</span>

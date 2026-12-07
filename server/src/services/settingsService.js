@@ -10,13 +10,21 @@ export async function getSettings({ fresh = false } = {}) {
     try { doc = (await Settings.create({ key: 'platform' })).toObject(); }
     catch (e) { if (e.code === 11000) doc = await Settings.findOne({ key: 'platform' }).lean(); else throw e; }
   }
+  if (doc.platformFee !== 0 || doc.platformFeeTaxPercent !== 0) {
+    doc = await Settings.findOneAndUpdate(
+      { key: 'platform' },
+      { $set: { platformFee: 0, platformFeeTaxPercent: 0 }, $inc: { version: 1 } },
+      { returnDocument: 'after', runValidators: true },
+    ).lean();
+  }
   cache = { at: Date.now(), doc };
   return doc;
 }
 
 export async function updateSettings(patch, userId) {
+  const enforcedPatch = { ...patch, platformFee: 0, platformFeeTaxPercent: 0 };
   const doc = await Settings.findOneAndUpdate(
-    { key: 'platform' }, { $set: { ...patch, updatedBy: userId }, $inc: { version: 1 } },
+    { key: 'platform' }, { $set: { ...enforcedPatch, updatedBy: userId }, $inc: { version: 1 } },
     { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true },
   ).lean();
   cache = { at: Date.now(), doc };

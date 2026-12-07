@@ -1,9 +1,13 @@
-import { ArrowLeft, ArrowRight, Compass, ShieldCheck, Sparkles } from 'lucide-react';
+import {
+  ArrowLeft, ArrowRight, BedDouble, Building2, Check, Compass, Copy, Gem, Home as HomeIcon,
+  KeyRound, Landmark, MapPin, ShieldCheck, Sparkles, Umbrella, Wallet,
+} from 'lucide-react';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { publicApi } from '../../services/publicService.js';
-import { extractError } from '../../utils/format.js';
+import { extractError, inr } from '../../utils/format.js';
+import { PROPERTY_TYPES } from '../../utils/constants.js';
 import { customerImageUrl } from '../utils/media.js';
 import { DEFAULT_HERO_INTERVAL, getHeroSlides } from '../utils/heroImages.js';
 import { getHomepageSectionLayout } from '../utils/homepageSections.js';
@@ -12,6 +16,44 @@ import HotelSearchForm from '../../components/ui/HotelSearchForm.jsx';
 import ErrorState from '../../components/ui/ErrorState.jsx';
 import { PageLoader } from '../../components/ui/LoadingState.jsx';
 import { partitionOffers } from '../utils/offers.js';
+
+const PROPERTY_META = {
+  Hotel: { icon: Building2, tagline: 'Comfort in the heart of the city' },
+  Resort: { icon: Umbrella, tagline: 'Pools, views and slow weekends' },
+  'Boutique Hotel': { icon: Gem, tagline: 'Small, stylish and full of character' },
+  'Budget Inn': { icon: Wallet, tagline: 'Clean, simple and easy on the pocket' },
+  Homestay: { icon: HomeIcon, tagline: 'Live like a local with warm hosts' },
+  Villa: { icon: Landmark, tagline: 'Private space for family and friends' },
+  Hostel: { icon: BedDouble, tagline: 'Social stays for solo travellers' },
+  'Guest House': { icon: KeyRound, tagline: 'Homely rooms with personal service' },
+};
+
+const TRUST_ITEMS = [
+  { icon: ShieldCheck, title: 'Trusted hotel partners', text: 'Verified properties and clear pricing' },
+  { icon: Compass, title: 'Stays worth the journey', text: 'Hand-picked places across India' },
+  { icon: Sparkles, title: 'Thoughtful from search to stay', text: 'Simple booking, easy cancellation' },
+];
+
+function offerBadge(offer) {
+  const value = Number(offer?.value);
+  if (!Number.isFinite(value) || value <= 0) return 'Offer';
+  return offer.discountType === 'flat' ? `${inr(value)} off` : `${value}% off`;
+}
+
+function offerTerms(offer) {
+  const terms = [];
+  if (offer.discountType === 'percentage' && Number(offer.maxDiscount) > 0) terms.push(`Up to ${inr(offer.maxDiscount)}`);
+  if (Number(offer.minBookingAmount) > 0) terms.push(`Min. booking ${inr(offer.minBookingAmount)}`);
+  if (offer.firstBookingOnly) terms.push('First booking only');
+  if (offer.weekendOnly) terms.push('Weekend stays');
+  if (offer.validTill) {
+    const date = new Date(offer.validTill);
+    if (!Number.isNaN(date.getTime())) {
+      terms.push(`Valid till ${date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`);
+    }
+  }
+  return terms;
+}
 
 function SafeAction({ href, children, className }) {
   const destination = typeof href === 'string' && href.trim() ? href.trim() : '/hotels';
@@ -34,6 +76,7 @@ export default function HomePage() {
   const [subscribing, setSubscribing] = useState(false);
   const [heroIndex, setHeroIndex] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [copiedCode, setCopiedCode] = useState('');
 
   const loadHome = useCallback(async () => {
     setLoading(true);
@@ -66,7 +109,6 @@ export default function HomePage() {
 
   const featuredHotels = home?.featuredHotels || [];
   const destinations = home?.destinations || [];
-  const propertyTypes = (home?.categories || []).filter((category) => category.match?.field === 'propertyType' && category.match.value);
   const offerBanners = (home?.banners || []).filter((banner) => ['offer', 'promo'].includes(banner.placement));
   const heroSlides = useMemo(() => getHeroSlides(home), [home]);
   const heroSlide = heroSlides[heroIndex % heroSlides.length];
@@ -77,6 +119,29 @@ export default function HomePage() {
   const heroInterval = Number.isFinite(configuredInterval)
     ? Math.max(2500, Math.min(15000, configuredInterval))
     : DEFAULT_HERO_INTERVAL;
+
+  // Every supported property type gets a tile. Image, description and stay count come from the
+  // admin-managed category when one exists; types with a known count of 0 are hidden so no tile leads to an empty page.
+  const propertyTypeCards = useMemo(() => {
+    const managed = new Map(
+      (home?.categories || [])
+        .filter((category) => category.match?.field === 'propertyType' && category.match.value)
+        .map((category) => [category.match.value, category]),
+    );
+    return PROPERTY_TYPES.map((type) => {
+      const category = managed.get(type);
+      const count = category ? Number(category.hotels) : null;
+      const meta = PROPERTY_META[type] || {};
+      return {
+        type,
+        name: category?.name || type,
+        description: category?.description || meta.tagline || '',
+        image: customerImageUrl(category?.image),
+        count: Number.isFinite(count) ? count : null,
+        Icon: meta.icon || Building2,
+      };
+    }).filter((card) => card.count !== 0);
+  }, [home?.categories]);
 
   useEffect(() => {
     if (heroSlides.length < 2 || reducedMotion) return undefined;
@@ -103,6 +168,17 @@ export default function HomePage() {
     }
   };
 
+  const copyCode = async (code) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(code);
+      toast.success(`Code ${code} copied`);
+      window.setTimeout(() => setCopiedCode((current) => (current === code ? '' : current)), 2000);
+    } catch {
+      toast.error(`Could not copy. Your code is ${code}`);
+    }
+  };
+
   if (loading) return <PageLoader message="Finding your next favourite stay..." />;
   if (error) return <section className="wrap page-section"><ErrorState message={error} onRetry={loadHome} /></section>;
 
@@ -118,6 +194,16 @@ export default function HomePage() {
           <h1>{heroSlide?.title || 'Find Your Perfect Stay Across India'}</h1>
           <p>{heroSlide?.subtitle || 'Discover beautiful hotels, unforgettable destinations and stays that feel like home.'}</p>
           <HotelSearchForm destinations={destinations} />
+          {destinations.length > 0 && (
+            <div className="hero-popular" aria-label="Popular destinations">
+              <span>Popular right now</span>
+              {destinations.slice(0, 5).map((destination) => (
+                <Link key={destination.id || destination.name} to={`/hotels?city=${encodeURIComponent(destination.key || destination.name)}`}>
+                  <MapPin size={13} /> {destination.name}
+                </Link>
+              ))}
+            </div>
+          )}
           {heroSlide?.buttonText && <SafeAction className="hero-managed-action" href={heroSlide.linkUrl}>{heroSlide.buttonText}<ArrowRight size={16} /></SafeAction>}
         </div>
         {heroPhotoCredit && <p className="hero-photo-credit">
@@ -147,10 +233,13 @@ export default function HomePage() {
       </section>
     ),
     trust: (
-      <section className="home-trust-row wrap" aria-label="Why book with us">
-        <div><ShieldCheck size={19} /><span>Trusted hotel partners</span></div>
-        <div><Compass size={19} /><span>Stays worth the journey</span></div>
-        <div><Sparkles size={19} /><span>Thoughtful from search to stay</span></div>
+      <section className="home-trust wrap" aria-label="Why book with us">
+        {TRUST_ITEMS.map(({ icon: Icon, title, text }) => (
+          <div className="home-trust-item" key={title}>
+            <span className="home-trust-icon"><Icon size={20} /></span>
+            <div><strong>{title}</strong><small>{text}</small></div>
+          </div>
+        ))}
       </section>
     ),
     destinations: destinations.length > 0 && (
@@ -184,7 +273,7 @@ export default function HomePage() {
                   </>
                 ) : (
                   <span className="destination-text-content">
-                    <span className="destination-text-kicker">Destination</span>
+                    <span className="destination-text-pin"><MapPin size={16} /></span>
                     <span className="destination-text-name">{destination.name}</span>
                     {destination.description && <small className="destination-text-description">{destination.description}</small>}
                     {hasHotelCount && <small className="destination-text-count">{hotelCount} {hotelCount === 1 ? 'place' : 'places'} to stay</small>}
@@ -197,27 +286,28 @@ export default function HomePage() {
         </div>
       </section>
     ),
-    propertyTypes: propertyTypes.length > 0 && (
+    propertyTypes: propertyTypeCards.length > 0 && (
       <section className="page-section section-wash">
         <div className="wrap">
           <div className="section-heading">
             <div><span className="eyebrow">Find your kind of stay</span><h2>Browse by property type</h2></div>
             <Link className="subtle-link" to="/hotels">Explore all stays <ArrowRight size={16} /></Link>
           </div>
-          <div className="property-type-grid">
-            {propertyTypes.map((category) => {
-              const image = customerImageUrl(category.image);
-              return (
-                <Link className="property-type-card" key={category.id || category.slug} to={`/hotels?propertyType=${encodeURIComponent(category.match.value)}`}>
-                  {image && <img src={image} alt="" loading="lazy" />}
-                  <span className="property-type-card-copy">
-                    <strong>{category.name}</strong>
-                    {category.description && <small>{category.description}</small>}
-                    <small>{category.hotels} {category.hotels === 1 ? 'stay' : 'stays'}</small>
-                  </span>
-                </Link>
-              );
-            })}
+          <div className="ptype-grid">
+            {propertyTypeCards.map(({ type, name, description, image, count, Icon }) => (
+              <Link className={`ptype-card ${image ? 'has-image' : ''}`} key={type} to={`/hotels?propertyType=${encodeURIComponent(type)}`}>
+                {image && <img src={image} alt="" loading="lazy" />}
+                <span className="ptype-top">
+                  <span className="ptype-icon"><Icon size={21} /></span>
+                  {count !== null && <span className="ptype-count">{count} {count === 1 ? 'stay' : 'stays'}</span>}
+                </span>
+                <span className="ptype-copy">
+                  <strong>{name}</strong>
+                  {description && <small>{description}</small>}
+                </span>
+                <span className="ptype-arrow" aria-hidden="true"><ArrowRight size={16} /></span>
+              </Link>
+            ))}
           </div>
         </div>
       </section>
@@ -260,11 +350,33 @@ export default function HomePage() {
           </div>
         )}
         {offers.length > 0 ? (
-          <div className="offer-feature">
-            <div><span className="eyebrow">Published offers</span><h2>Good stays. Better plans.</h2><p>Explore the current coupon offers published by HotelUpWala.</p></div>
-            <div className="offer-feature-list">
-              {offers.slice(0, 2).map((offer) => <article key={offer.code || offer.id}><span className="offer-icon">✳</span><div><h3>{offer.title || offer.code}</h3>{offer.description && <p>{offer.description}</p>}</div></article>)}
-              <Link className="huw-btn line" to="/offers">View offers <ArrowRight size={16} /></Link>
+          <div className="home-offers">
+            <div className="home-offers-intro">
+              <h3>Good stays. Better plans.</h3>
+              <p>Pick a code, apply it at checkout and the discount is worked out for you.</p>
+              <Link className="huw-btn" to="/offers">See all offers <ArrowRight size={16} /></Link>
+            </div>
+            <div className="home-offers-list">
+              {offers.slice(0, 4).map((offer) => {
+                const terms = offerTerms(offer);
+                const code = offer.code;
+                return (
+                  <article className="offer-ticket" key={code || offer.id}>
+                    <div className="offer-ticket-badge"><strong>{offerBadge(offer)}</strong></div>
+                    <div className="offer-ticket-body">
+                      <h3>{offer.title || code}</h3>
+                      {offer.description && <p>{offer.description}</p>}
+                      {terms.length > 0 && <ul>{terms.map((term) => <li key={term}>{term}</li>)}</ul>}
+                      {code && (
+                        <button type="button" className={`offer-code ${copiedCode === code ? 'copied' : ''}`} onClick={() => copyCode(code)} aria-label={`Copy code ${code}`}>
+                          <span>{code}</span>
+                          {copiedCode === code ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy</>}
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           </div>
         ) : offerBanners.length === 0 ? (
@@ -279,7 +391,7 @@ export default function HomePage() {
       </section>
     ),
     newsletter: (
-      <section className="newsletter-section wrap">
+      <section className="newsletter-section home-newsletter wrap">
         <div><span className="eyebrow">Letters from the lovely places</span><h2>A little inspiration in your inbox.</h2><p>Be first to hear about new stays and special offers.</p></div>
         <form onSubmit={subscribe}><label className="sr-only" htmlFor="newsletter-email">Your email address</label><input id="newsletter-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Your email address" /><button className="huw-btn" disabled={subscribing}>{subscribing ? 'Joining…' : 'Keep me posted'}</button></form>
       </section>

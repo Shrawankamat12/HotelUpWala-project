@@ -4,6 +4,26 @@ body {
   background: #fff;
 }
 
+.customer-app {
+  width: 100%;
+  min-width: 0;
+  overflow-x: clip;
+}
+
+.customer-app img,
+.customer-app video,
+.customer-app canvas,
+.customer-app svg {
+  max-width: 100%;
+}
+
+.customer-app main,
+.customer-app section,
+.customer-app article,
+.customer-app aside {
+  min-width: 0;
+}
+
 button,
 input,
 select,
@@ -21,7 +41,10 @@ textarea:focus-visible {
 }
 
 .wrap {
-  width: min(1200px, 100%);
+  width: 100%;
+  max-width: 1350px;
+  margin-inline: auto;
+  box-sizing: border-box;
 }
 
 .topbar-inner {
@@ -110,7 +133,7 @@ textarea:focus-visible {
   position: absolute;
   z-index: 2;
   bottom: 10px;
-  left: max(24px, calc((100vw - 1200px) / 2 + 20px));
+  left: max(24px, calc((100vw - 1350px) / 2 + 24px));
   margin: 0;
   color: #fff;
   font-size: 10px;
@@ -126,7 +149,7 @@ textarea:focus-visible {
 .hero-slider-controls {
   position: absolute;
   z-index: 3;
-  right: max(24px, calc((100vw - 1200px) / 2 + 20px));
+  right: max(24px, calc((100vw - 1350px) / 2 + 24px));
   bottom: 28px;
   display: flex;
   align-items: center;

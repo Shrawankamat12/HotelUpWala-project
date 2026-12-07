@@ -7,7 +7,7 @@ const schema = new mongoose.Schema({
   version: { type: Number, default: 1 },
   currency: { type: String, default: 'INR' },
   commissionDefaultPercent: { type: Number, default: 15, min: 0, max: 100 },
-  platformFee: { type: Number, default: 99, min: 0 },          // flat per booking (taken over from the static site)
+  platformFee: { type: Number, default: 0, min: 0 },          // retained for schema/backward compatibility; customer fees are always zero
   platformFeeTaxPercent: { type: Number, default: 0, min: 0, max: 100 },
   taxSlabs: { // slab chosen by the per-room per-night tariff; the last slab (no upTo) catches the rest
     type: [{ _id: false, upTo: Number, ratePercent: { type: Number, required: true } }],

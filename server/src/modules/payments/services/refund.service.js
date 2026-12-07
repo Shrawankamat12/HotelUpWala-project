@@ -30,7 +30,12 @@ export async function processRefund(refundId) {
   try {
     if (!payment?.gatewayPaymentId) throw new Error('payment has no gateway payment id');
     const g = await getGateway().refund(payment.gatewayPaymentId, { amountPaise: claimed.amountPaise, receipt: claimed.idempotencyKey.slice(0, 40), notes: { bookingId: String(claimed.bookingId), reason: claimed.reason.slice(0, 100) } });
-    return await markRefundProcessed(claimed._id, g.id);
+    if (g.status === 'processed') return await markRefundProcessed(claimed._id, g.id);
+    return await Refund.findOneAndUpdate(
+      { _id: claimed._id },
+      { $set: { status: REFUND_STATUS.PROCESSING, gatewayRefundId: g.id, failureReason: undefined } },
+      { returnDocument: 'after' },
+    );
   } catch (e) {
     logger.warn(`Refund ${claimed._id} failed: ${e.message}`);
     const r = await Refund.findOneAndUpdate({ _id: claimed._id }, { $set: { status: REFUND_STATUS.FAILED, failureReason: String(e.message).slice(0, 300) } }, { returnDocument: 'after' });

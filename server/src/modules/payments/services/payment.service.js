@@ -21,7 +21,13 @@ export async function createOrderForBooking(booking) {
   if (booking.holdExpiresAt && booking.holdExpiresAt < new Date()) throw ApiError.conflict('The booking hold has expired. Please search again.', 'HOLD_EXPIRED');
   const gw = getGateway();
   const existing = await Payment.findOne({ bookingId: booking._id, status: { $in: [P.CREATED, P.FAILED] } }).sort({ createdAt: -1 });
-  if (existing) return publicOrder(existing, booking, gw);
+  if (existing) {
+    const expectedPaise = toPaise(booking.totalAmount);
+    if (existing.gateway !== gw.name || existing.amountPaise !== expectedPaise || existing.currency !== 'INR') {
+      throw ApiError.conflict('The existing unpaid payment order belongs to an older quote or gateway configuration. Cancel this checkout and create a new booking.', 'STALE_PAYMENT_ORDER');
+    }
+    return publicOrder(existing, booking, gw);
+  }
   const order = await gw.createOrder({ amountPaise: toPaise(booking.totalAmount), currency: 'INR', receipt: booking.bookingNumber, notes: { bookingId: String(booking._id), bookingNumber: booking.bookingNumber } });
   const payment = await Payment.create({ bookingId: booking._id, customerId: booking.customerId, gateway: gw.name, gatewayOrderId: order.id, amount: booking.totalAmount, amountPaise: toPaise(booking.totalAmount), currency: 'INR', status: P.CREATED, idempotencyKey: `order:${booking._id}:${order.id}` });
   return publicOrder(payment, booking, gw);
@@ -29,6 +35,10 @@ export async function createOrderForBooking(booking) {
 
 /** Shared by verify + webhook + reconciliation. Never trusts a client-supplied amount: the gateway's own record must match. */
 async function finalizeCaptured(payment, gwPayment, { signatureVerified = false, webhookEventId } = {}) {
+  if (gwPayment.status !== 'captured') {
+    await Payment.updateOne({ _id: payment._id }, { $set: { status: P.FAILED, failureReason: 'payment_not_captured', raw: gwPayment } });
+    throw ApiError.conflict('Payment is not captured yet', 'PAYMENT_NOT_CAPTURED');
+  }
   if (gwPayment.order_id !== payment.gatewayOrderId || Number(gwPayment.amount) !== payment.amountPaise || (gwPayment.currency || 'INR') !== payment.currency) {
     await Payment.updateOne({ _id: payment._id }, { $set: { failureReason: 'amount_or_order_mismatch', raw: gwPayment } });
     await notifyAdmins({ type: 'payment_mismatch', title: 'Payment mismatch', message: `Order ${payment.gatewayOrderId}: gateway amount ${gwPayment.amount} vs expected ${payment.amountPaise}`, data: { paymentId: payment._id } });
@@ -128,7 +138,7 @@ async function processEvent(event, eventId) {
       await markRefundProcessed(r._id, re.id); return 'refund_processed';
     }
     case 'refund.failed': {
-      const r = re && await Refund.findOne({ gatewayRefundId: re.id });
+      const r = re && await Refund.findOne({ $or: [{ gatewayRefundId: re.id }, { idempotencyKey: re.receipt }] });
       if (!r) return 'ignored';
       await markRefundFailed(r._id, 'Gateway reported refund failure'); return 'refund_failed';
     }
