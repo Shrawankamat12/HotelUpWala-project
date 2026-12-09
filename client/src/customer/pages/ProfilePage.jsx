@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import ErrorState from "../../components/ui/ErrorState.jsx";
 import { PageLoader } from "../../components/ui/LoadingState.jsx";
+import ProfileAvatar from "../../components/ui/ProfileAvatar.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { authApi } from "../../services/authService.js";
 import { customerService } from "../../services/customerService.js";
@@ -67,7 +68,12 @@ export function ProfilePage() {
     setBusy(true);
     try {
       const res = await customerService.uploadProfileImage(file);
-      setProfile((p) => ({ ...p, profileImage: res.profileImage }));
+      const updatedUser = res.user || {
+        ...(auth.user || profile || {}),
+        profileImage: res.profileImage,
+      };
+      setProfile((current) => ({ ...current, ...updatedUser }));
+      auth.setUser(updatedUser);
       toast.success("Profile photo updated.");
     } catch (err) {
       toast.error(extractError(err, "Could not upload photo."));
@@ -116,25 +122,13 @@ export function ProfilePage() {
               marginBottom: 8,
             }}
           >
-            {profile?.profileImage?.url ? (
-              <img
-                src={resolveMediaUrl(profile.profileImage.url)}
-                alt={profile.name}
-                style={{
-                  width: 56,
-                  height: 56,
-                  borderRadius: "50%",
-                  objectFit: "cover",
-                }}
-              />
-            ) : (
-              <div
-                className="avc"
-                style={{ width: 56, height: 56, fontSize: 20 }}
-              >
-                {profile?.name?.slice(0, 1)?.toUpperCase() || "U"}
-              </div>
-            )}
+            <ProfileAvatar
+              imageUrl={resolveMediaUrl(profile?.profileImage?.url)}
+              name={profile?.name || "User"}
+              alt={`${profile?.name || "User"} profile photo`}
+              iconSize={20}
+              style={{ width: 56, height: 56, fontSize: 20 }}
+            />
             <label
               className="huw-btn line sm"
               style={{ cursor: "pointer", margin: 0 }}

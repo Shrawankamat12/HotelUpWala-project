@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getHomepageSectionLayout } from './homepageSections.js';
+import { getHomepageSectionLayout, mergeHomepageHotels } from './homepageSections.js';
 
 describe('getHomepageSectionLayout', () => {
   it('applies saved visibility and order while retaining unconfigured sections', () => {
@@ -14,8 +14,29 @@ describe('getHomepageSectionLayout', () => {
     expect(layout).toHaveLength(8);
   });
 
+  describe('mergeHomepageHotels', () => {
+    it('puts featured hotels first and appends unique popular hotels in API order', () => {
+      const featured = [{ id: 'a', hotelName: 'Featured A' }, { slug: 'featured-b', hotelName: 'Featured B' }];
+      const popular = [{ slug: 'featured-b', hotelName: 'Duplicate' }, { id: 'c', hotelName: 'Popular C' }, { id: 'd', hotelName: 'Popular D' }];
+
+      expect(mergeHomepageHotels(featured, popular)).toEqual([
+        featured[0],
+        featured[1],
+        popular[1],
+        popular[2],
+      ]);
+    });
+
+    it('keeps the configured default section order with newsletter before about', () => {
+      const layout = getHomepageSectionLayout();
+      expect(layout.findIndex((section) => section.key === 'newsletter'))
+        .toBeLessThan(layout.findIndex((section) => section.key === 'about'));
+    });
+  });
+
   it('ignores unknown keys and defaults all sections to visible', () => {
     const layout = getHomepageSectionLayout([{ key: 'retired-section', visible: false }]);
     expect(layout.every((section) => section.visible)).toBe(true);
+    expect(layout.some((section) => /review|testimonial/i.test(section.key))).toBe(false);
   });
 });

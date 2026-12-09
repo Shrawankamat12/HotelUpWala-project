@@ -6,6 +6,7 @@ import { parseDateOnly, nightsBetween, eachNight, todayIST, addDays } from '../.
 import { round2 } from '../../../utils/money.js';
 import { getSettings } from '../../../services/settingsService.js';
 import { checkAvailability } from '../../inventory/services/inventory.service.js';
+import { distributeRoomGuests } from '../../../utils/roomGuests.js';
 
 /** Validates a stay request and returns normalised dates. */
 export async function parseStay({ checkIn, checkOut }) {
@@ -21,17 +22,24 @@ export async function parseStay({ checkIn, checkOut }) {
   return { ci, co, nights };
 }
 
-export const roomFits = (room, { adults, children, rooms }) =>
-  room.maxAdults * rooms >= adults && room.maxGuests * rooms >= adults + children && (room.maxChildren * rooms >= children || children === 0);
+export const roomFits = (room, { adults, children, rooms, roomGuests }) => {
+  const guestsByRoom = roomGuests || distributeRoomGuests({ adults, children, rooms });
+  return guestsByRoom.length === rooms && guestsByRoom.every((guests) => (
+    guests.adults <= room.maxAdults
+    && guests.adults + guests.children <= room.maxGuests
+    && guests.children <= room.maxChildren
+  ));
+};
 
 const vendorPublic = (v) => (v ? { id: v._id, businessName: v.businessName, city: v.businessAddress?.city, rating: v.rating, about: v.about, logo: v.logo?.url } : undefined);
 
 export function hotelCard(h, extra = {}) {
   return {
-    id: h._id, slug: h.slug, hotelName: h.hotelName, city: h.city, state: h.state, propertyType: h.propertyType, starRating: h.starRating,
+    id: h._id, slug: h.slug, hotelName: h.hotelName, city: h.city, state: h.state, locality: h.address?.locality, propertyType: h.propertyType, starRating: h.starRating,
     category: h.category?.name ? { id: h.category._id, name: h.category.name, slug: h.category.slug } : h.category,
     image: h.images?.find((i) => i.isPrimary)?.url || h.images?.[0]?.url, images: (h.images || []).slice(0, 3).map((i) => i.url),
     amenities: (h.amenities || []).slice(0, 6).map((a) => (a.name ? a.name : a)),
+    facilities: (h.facilities || []).slice(0, 4),
     averageRating: h.averageRating, totalReviews: h.totalReviews, freeCancellation: h.cancellationPolicy?.type === 'free',
     coupleFriendly: h.coupleFriendly, featured: h.featured, startingPrice: h.startingPrice, instantBooking: h.instantBooking,
     latitude: h.latitude, longitude: h.longitude, managedBy: vendorPublic(h.vendor), ...extra,
@@ -87,6 +95,10 @@ export async function searchHotels(q) {
   const candidates = await Hotel.find(filter).select('_id').limit(1000).lean();
   if (!candidates.length) return { items: [], total: 0, page: q.page, limit: q.limit };
   const nightsList = eachNight(stay.ci, stay.co);
+  const roomGuests = q.roomGuests || distributeRoomGuests(q);
+  const maxAdultsPerRoom = Math.max(...roomGuests.map((room) => room.adults));
+  const maxChildrenPerRoom = Math.max(...roomGuests.map((room) => room.children));
+  const maxGuestsPerRoom = Math.max(...roomGuests.map((room) => room.adults + room.children));
   const agg = await RoomInventory.aggregate([
     { $match: { hotelId: { $in: candidates.map((c) => c._id) }, date: { $gte: stay.ci, $lt: stay.co }, status: 'open', availableRooms: { $gte: q.rooms } } },
     { $group: { _id: '$roomId', hotelId: { $first: '$hotelId' }, nights: { $sum: 1 }, total: { $sum: '$price' }, minLeft: { $min: '$availableRooms' } } },
@@ -94,7 +106,11 @@ export async function searchHotels(q) {
     { $lookup: { from: Room.collection.name, localField: '_id', foreignField: '_id', as: 'room' } },
     { $unwind: '$room' },
     { $match: { 'room.active': true, 'room.deletedAt': null,
-      $expr: { $and: [{ $gte: [{ $multiply: ['$room.maxAdults', q.rooms] }, q.adults] }, { $gte: [{ $multiply: ['$room.maxGuests', q.rooms] }, q.adults + q.children] }] } } },
+      $expr: { $and: [
+        { $gte: ['$room.maxAdults', maxAdultsPerRoom] },
+        { $gte: ['$room.maxGuests', maxGuestsPerRoom] },
+        { $gte: ['$room.maxChildren', maxChildrenPerRoom] },
+      ] } } },
     { $group: { _id: '$hotelId', minTotal: { $min: '$total' }, roomTypesAvailable: { $sum: 1 } } },
   ]);
   const avail = new Map(agg.map((a) => [String(a._id), { pricePerNight: round2(a.minTotal / nightsList.length), roomTypesAvailable: a.roomTypesAvailable }]));
@@ -158,7 +174,7 @@ export async function getHotelDetails(idOrSlug, q) {
     checkInTime: h.checkInTime, checkOutTime: h.checkOutTime, policies: h.policies, cancellationPolicy: h.cancellationPolicy, instantBooking: h.instantBooking,
     coupleFriendly: h.coupleFriendly, featured: h.featured, averageRating: h.averageRating, totalReviews: h.totalReviews, startingPrice: h.startingPrice,
     managedBy: vendorPublic(vendor), rooms: out,
-    stay: stay ? { checkIn: q.checkIn, checkOut: q.checkOut, nights: stay.nights, rooms: q.rooms, adults: q.adults, children: q.children } : undefined,
+    stay: stay ? { checkIn: q.checkIn, checkOut: q.checkOut, nights: stay.nights, rooms: q.rooms, adults: q.adults, children: q.children, roomGuests: q.roomGuests } : undefined,
   };
 }
 

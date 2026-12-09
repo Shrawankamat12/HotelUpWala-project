@@ -1,6 +1,6 @@
 import { ArrowRight, BadgePercent, ChevronDown, Compass, Handshake, Mail, MapPin, Phone, Search, ShieldCheck, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { publicApi } from '../../services/publicService.js';
 import { extractError } from '../../utils/format.js';
@@ -29,9 +29,17 @@ function CmsContent({ page }) {
 }
 
 function ContactPage() {
-  const [values, setValues] = useState({ name: '', email: '', mobile: '', subject: '', message: '' });
+  const [searchParams] = useSearchParams();
+  const [values, setValues] = useState({ name: '', email: '', mobile: '', subject: searchParams.get('subject') || '', message: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const subjectParam = searchParams.get('subject');
+    if (subjectParam) {
+      setValues((current) => ({ ...current, subject: subjectParam }));
+    }
+  }, [searchParams]);
   const submit = async (event) => {
     event.preventDefault();
     setError('');

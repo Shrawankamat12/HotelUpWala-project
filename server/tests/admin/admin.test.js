@@ -207,6 +207,8 @@ describe('Content management (categories, amenities, coupons, FAQs, CMS pages, b
       slug: 'home',
       title: 'Home',
       published: true,
+      heroTitle: 'Stay Smart. Stay Comfortable.\nOnly at HotelUpWala',
+      heroSubtitle: 'Managed subtitle from admin.',
       heroIntervalMs: 6000,
       sections: [{ key: 'hero', title: 'Hero slider', order: 0, visible: true }, { key: 'offers', title: 'Offers', order: 10, visible: false }],
     });
@@ -251,7 +253,12 @@ describe('Content management (categories, amenities, coupons, FAQs, CMS pages, b
 
     const response = await api().get('/api/v1/public/home');
     expect(response.status).toBe(200);
+    expect(response.body.data.heroTitle).toBe('Stay Smart. Stay Comfortable.\nOnly at HotelUpWala');
+    expect(response.body.data.heroSubtitle).toBe('Managed subtitle from admin.');
     expect(response.body.data.heroIntervalMs).toBe(6000);
+    expect(response.body.data.testimonials).toBeUndefined();
+    expect(Array.isArray(response.body.data.propertyTypes)).toBe(true);
+    expect(Array.isArray(response.body.data.locations)).toBe(true);
     expect(response.body.data.sections.find((section) => section.key === 'offers').visible).toBe(false);
     expect(response.body.data.destinations.some((destination) => destination.key === 'dynamic city')).toBe(true);
     expect(response.body.data.categories.some((item) => item.match?.value === 'Hotel')).toBe(true);
@@ -307,11 +314,25 @@ describe('Settings, broadcast notifications, audit logs, reports', () => {
   });
 });
 
-describe('Inbox management', () => {
-  it('admin handles contact messages', async () => {
+describe('Inbox and newsletter management', () => {
+  it('admin handles contact messages and newsletter subscribers separately', async () => {
     const a = await makeAdmin();
     await api().post('/api/v1/contact').send({ name: 'Guest', email: 'g@example.com', subject: 'Help needed', message: 'I cannot find my booking confirmation.' });
+    const firstSub = await api().post('/api/v1/public/newsletter').send({ email: 'sub.dup@example.com' });
+    expect(firstSub.status).toBe(200);
+    expect(firstSub.body.data).toMatchObject({ subscribed: true, alreadySubscribed: false });
+    const dupSub = await api().post('/api/v1/public/newsletter').send({ email: 'sub.dup@example.com' });
+    expect(dupSub.status).toBe(200);
+    expect(dupSub.body.data).toMatchObject({ subscribed: true, alreadySubscribed: true });
+
     const list = await api().get('/api/v1/admin/contact-messages?status=new').set(bearer(a.token)); expect(list.body.data.length).toBeGreaterThanOrEqual(1);
+    expect(list.body.data.some((m) => m.subject === 'Newsletter subscription')).toBe(false);
+    const subs = await api().get('/api/v1/admin/newsletter').set(bearer(a.token));
+    expect(subs.status).toBe(200);
+    const subRow = subs.body.data.find((s) => s.email === 'sub.dup@example.com');
+    expect(subRow).toBeTruthy();
+    expect((await api().delete(`/api/v1/admin/newsletter/${subRow._id}`).set(bearer(a.token))).status).toBe(200);
+
     const id = list.body.data[0]._id;
     const upd = await api().patch(`/api/v1/admin/contact-messages/${id}`).set(bearer(a.token)).send({ status: 'resolved', adminNote: 'Replied by email' });
     expect(upd.body.data).toMatchObject({ status: 'resolved', adminNote: 'Replied by email' });

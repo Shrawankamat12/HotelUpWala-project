@@ -19,7 +19,12 @@ const userSchema = new mongoose.Schema({
   email: { type: String, required: true, lowercase: true, trim: true, maxlength: 254, match: /^\S+@\S+\.\S+$/ },
   mobile: { type: String, match: /^[6-9]\d{9}$/ }, // normalised 10-digit Indian mobile
   password: { type: String, required: true, select: false },
-  profileImage: { url: String, publicId: String },
+  profileImage: {
+    url: String,
+    publicId: String,
+    storage: { type: String, enum: ['cloudinary', 'local'] },
+    resourceType: String,
+  },
   role: { type: String, enum: Object.values(ROLES), default: ROLES.CUSTOMER, index: true },
   emailVerified: { type: Boolean, default: false },
   mobileVerified: { type: Boolean, default: false },

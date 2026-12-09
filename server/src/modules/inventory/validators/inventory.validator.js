@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import * as c from '../../../validators/common.js';
+import { normalizeRoomGuestParty, roomGuestPartyIssues } from '../../../utils/roomGuests.js';
 
 const weekdays = z.array(z.number().int().min(0).max(6)).min(1).max(7); // 0 = Sunday
 const range = { from: c.dateOnly, to: c.dateOnly, weekdays: weekdays.optional() };
@@ -14,10 +15,28 @@ export const bulkUpdate = z.object({
 export const blockBody = z.object({ ...range, rooms: z.number().int().min(1).max(500).optional() }).strict().refine(checkRange, msg);
 export const unblockBody = z.object({ ...range }).strict().refine(checkRange, msg);
 export const summaryQuery = z.object({ date: c.dateOnly }).strict();
-export const availabilityQuery = z.object({
-  checkIn: c.dateOnly, checkOut: c.dateOnly, rooms: z.coerce.number().int().min(1).max(20).default(1),
-  adults: z.coerce.number().int().min(1).max(30).default(2), children: z.coerce.number().int().min(0).max(20).default(0),
+const roomGuestSchema = z.object({
+  adults: z.number().int().min(1).max(3),
+  children: z.number().int().min(0).max(2),
 }).strict();
+const roomGuestsQuery = z.string().transform((value, ctx) => {
+  try {
+    return JSON.parse(value);
+  } catch {
+    ctx.addIssue({ code: 'custom', message: 'Room-wise guests must be valid JSON' });
+    return z.NEVER;
+  }
+}).pipe(z.array(roomGuestSchema).max(2)).optional();
+export const availabilityQuery = z.object({
+  checkIn: c.dateOnly,
+  checkOut: c.dateOnly,
+  rooms: z.coerce.number().int().min(1).max(2).optional(),
+  adults: z.coerce.number().int().min(1).max(6).optional(),
+  children: z.coerce.number().int().min(0).max(4).optional(),
+  roomGuests: roomGuestsQuery,
+}).strict().superRefine((party, ctx) => {
+  roomGuestPartyIssues(party).forEach((issue) => ctx.addIssue({ code: 'custom', ...issue }));
+}).transform(normalizeRoomGuestParty);
 export const monthQuery = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/, 'Use YYYY-MM') }).strict();
 export const roomIdParam = z.object({ roomId: c.objectId });
 export const hotelRoomParams = z.object({ idOrSlug: z.string().trim().min(2).max(160), roomId: c.objectId });

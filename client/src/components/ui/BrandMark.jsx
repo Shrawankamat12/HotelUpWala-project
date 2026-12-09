@@ -1,3 +1,4 @@
+// import hotelUpWalaLogo from '../../assets/hotelupwala-logo.webp';
 import hotelUpWalaLogo from '../../assets/hotelupwala-logo.webp';
 
 export default function BrandMark({ className, alt = 'HotelUpWala logo' }) {

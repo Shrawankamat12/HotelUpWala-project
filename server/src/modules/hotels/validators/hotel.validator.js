@@ -1,6 +1,25 @@
 import { z } from 'zod';
 import * as c from '../../../validators/common.js';
 import { PROPERTY_TYPES, MEAL_PLANS } from '../../../constants/index.js';
+import { normalizeRoomGuestParty, roomGuestPartyIssues } from '../../../utils/roomGuests.js';
+
+const roomGuestSchema = z.object({
+  adults: z.number().int().min(1).max(3),
+  children: z.number().int().min(0).max(2),
+}).strict();
+const roomGuestsQuery = z.string().transform((value, ctx) => {
+  try {
+    return JSON.parse(value);
+  } catch {
+    ctx.addIssue({ code: 'custom', message: 'Room-wise guests must be valid JSON' });
+    return z.NEVER;
+  }
+}).pipe(z.array(roomGuestSchema).max(2)).optional();
+const withRoomGuestParty = (schema) => schema
+  .superRefine((party, ctx) => {
+    roomGuestPartyIssues(party).forEach((issue) => ctx.addIssue({ code: 'custom', ...issue }));
+  })
+  .transform(normalizeRoomGuestParty);
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:mm (24h)');
 const rule = z.object({ hoursBeforeCheckIn: z.number().min(0).max(24 * 60), refundPercent: z.number().min(0).max(100) });
@@ -47,9 +66,12 @@ export const imageOrder = z.object({ order: z.array(c.objectId).min(1).max(30).o
 
 const stayFields = {
   checkIn: c.dateOnly.optional(), checkOut: c.dateOnly.optional(),
-  adults: z.coerce.number().int().min(1).max(30).default(2), children: z.coerce.number().int().min(0).max(20).default(0), rooms: z.coerce.number().int().min(1).max(20).default(1),
+  adults: z.coerce.number().int().min(1).max(6).optional(),
+  children: z.coerce.number().int().min(0).max(4).optional(),
+  rooms: z.coerce.number().int().min(1).max(2).optional(),
+  roomGuests: roomGuestsQuery,
 };
-export const searchQuery = z.object({
+export const searchQuery = withRoomGuestParty(z.object({
   ...stayFields,
   city: z.string().trim().max(80).optional(), q: c.searchText.optional(),
   minPrice: z.coerce.number().min(0).optional(), maxPrice: z.coerce.number().min(0).optional(),
@@ -58,6 +80,6 @@ export const searchQuery = z.object({
   minRating: z.coerce.number().min(0).max(10).optional(), freeCancellation: c.boolish.optional(), coupleFriendly: c.boolish.optional(),
   sort: z.enum(['recommended', 'price_asc', 'price_desc', 'rating', 'reviews', 'newest']).default('recommended'),
   page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(50).default(12),
-}).strict().refine((q) => (!q.checkIn) === (!q.checkOut), { message: 'Provide both checkIn and checkOut', path: ['checkOut'] });
-export const detailQuery = z.object({ ...stayFields }).strict();
+}).strict()).refine((q) => (!q.checkIn) === (!q.checkOut), { message: 'Provide both checkIn and checkOut', path: ['checkOut'] });
+export const detailQuery = withRoomGuestParty(z.object({ ...stayFields }).strict());
 export const hotelParam = z.object({ idOrSlug: z.string().trim().min(2).max(160) });

@@ -9,6 +9,7 @@ import { useAuth } from "../../context/AuthContext.jsx";
 import { bookingService } from "../../services/bookingService.js";
 import { extractError, formatDate, uuidKey } from "../../utils/format.js";
 import { bookingIdFrom } from "../utils/customerUtils.js";
+import { parseRoomGuests } from "../utils/roomGuests.js";
 import { CustomerFrame } from "../components/CustomerFrame.jsx";
 
 export function CheckoutPage() {
@@ -24,6 +25,11 @@ export function CheckoutPage() {
       adults: Number(searchParams.get("adults") || 2),
       children: Number(searchParams.get("children") || 0),
       rooms: Number(searchParams.get("rooms") || 1),
+      roomGuests: parseRoomGuests(searchParams.get("roomGuests"), {
+        adults: Number(searchParams.get("adults") || 2),
+        children: Number(searchParams.get("children") || 0),
+        rooms: Number(searchParams.get("rooms") || 1),
+      }),
     }),
     [searchParams],
   );
@@ -33,7 +39,7 @@ export function CheckoutPage() {
     email: auth.user?.email || "",
     mobile: auth.user?.mobile || "",
   });
-  const [couponCode, setCouponCode] = useState("");
+  const [couponCode, setCouponCode] = useState(() => (searchParams.get("coupon") || "").toUpperCase());
   const [loadingQuote, setLoadingQuote] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");

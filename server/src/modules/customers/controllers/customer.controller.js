@@ -28,11 +28,22 @@ export const uploadProfileImage = asyncHandler(async (req, res) => {
   const user = await User.findById(req.user._id);
   const f = req.file;
   const saved = await saveFile({ buffer: f.buffer, mimetype: f.mimetype, originalName: f.originalname, folder: 'profiles', visibility: 'public' });
-  const old = user.profileImage;
-  user.profileImage = { url: saved.url, publicId: saved.publicId };
+  const old = user.profileImage?.toObject?.() || user.profileImage;
+  user.profileImage = {
+    url: saved.url,
+    publicId: saved.publicId,
+    storage: saved.storage,
+    resourceType: saved.resourceType,
+  };
   await user.save();
-  if (old?.publicId) await deleteFile({ storage: saved.storage, publicId: old.publicId });
-  ok(res, { profileImage: user.profileImage });
+  if (old?.publicId) {
+    await deleteFile({
+      storage: old.storage || saved.storage,
+      publicId: old.publicId,
+      resourceType: old.resourceType,
+    });
+  }
+  ok(res, { user: user.toJSON(), profileImage: user.profileImage });
 });
 
 export const listAddresses = asyncHandler(async (req, res) => ok(res, (await User.findById(req.user._id).select('savedAddresses')).savedAddresses));

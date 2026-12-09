@@ -110,9 +110,15 @@ export default function NearbyPlaces({ latitude, longitude, hotelName }) {
         iconSize: [18, 18],
         iconAnchor: [9, 9],
       });
+      const popup = document.createElement('div');
+      const name = document.createElement('strong');
+      name.textContent = place.name;
+      const distance = document.createElement('div');
+      distance.textContent = `Approx. ${formatDistance(place.distance)} straight-line`;
+      popup.append(name, distance);
       leaflet.marker([place.latitude, place.longitude], { icon: placeIcon })
         .addTo(map)
-        .bindPopup(`<strong>${place.name}</strong><br>${formatDistance(place.distance)} away (approx.)`);
+        .bindPopup(popup);
     });
     const timer = window.setTimeout(() => map.invalidateSize(), 100);
     return () => window.clearTimeout(timer);
@@ -155,14 +161,16 @@ export default function NearbyPlaces({ latitude, longitude, hotelName }) {
               <div className="nearby-list">
                 {visible.map((place) => {
                   const Icon = categoryIcons[place.category] || Landmark;
+                  const categoryLabel = NEARBY_CATEGORIES.find((item) => item.id === place.category)?.label;
                   const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${place.latitude},${place.longitude}`;
                   return (
                     <article className="nearby-place-card" key={place.id}>
                       <span className={`nearby-place-icon place-${place.category}`}><Icon size={18} /></span>
                       <div>
                         <h3>{place.name}</h3>
+                        {categoryLabel && <span className="nearby-place-category">{categoryLabel}</span>}
                         {place.address && <p>{place.address}</p>}
-                        <span>{formatDistance(place.distance)} away <small>approx.</small></span>
+                        <span>Approx. {formatDistance(place.distance)} straight-line</span>
                       </div>
                       <div className="nearby-place-actions">
                         <a href={`https://www.openstreetmap.org/?mlat=${place.latitude}&mlon=${place.longitude}#map=16/${place.latitude}/${place.longitude}`} target="_blank" rel="noopener noreferrer" aria-label={`View ${place.name} on map`}><MapPin size={14} /></a>
@@ -194,6 +202,7 @@ export default function NearbyPlaces({ latitude, longitude, hotelName }) {
           )}
         </div>
       </div>
+      <small className="nearby-attribution">Place data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></small>
     </section>
   );
 }

@@ -25,6 +25,7 @@ export const verifyUserEmailBody = z.object({
   reason: z.string().trim().min(10).max(500),
 }).strict();
 export const contactQuery = c.pageQuery.extend({ status: z.enum(['new', 'in_progress', 'resolved', 'spam']).optional() }).strict();
+export const newsletterQuery = c.pageQuery.extend({ q: c.searchText.optional() }).strict();
 export const contactUpdate = z.object({ status: z.enum(['new', 'in_progress', 'resolved', 'spam']).optional(), adminNote: z.string().max(500).optional() }).strict();
 export const adminTicketQuery = c.pageQuery.extend({ status: z.enum(['open', 'in_progress', 'resolved', 'closed']).optional(), priority: z.enum(['low', 'normal', 'high']).optional(), category: z.string().max(20).optional() }).strict();
 export const ticketUpdateBody = z.object({ status: z.enum(['open', 'in_progress', 'resolved', 'closed']).optional(), priority: z.enum(['low', 'normal', 'high']).optional(), assignedTo: c.objectId.optional() }).strict();

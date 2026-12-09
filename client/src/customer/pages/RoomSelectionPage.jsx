@@ -1,37 +1,50 @@
-import { ArrowRight, CalendarDays, Check } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { ArrowRight, CalendarDays } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import EmptyState from "../../components/ui/EmptyState.jsx";
 import ErrorState from "../../components/ui/ErrorState.jsx";
 import { PageLoader } from "../../components/ui/LoadingState.jsx";
+import RoomGuestSelector from "../../components/ui/RoomGuestSelector.jsx";
 import { publicApi } from "../../services/publicService.js";
-import { extractError, todayISO } from "../../utils/format.js";
+import { addDays, extractError, todayISO } from "../../utils/format.js";
+import { dayAfter, openDatePicker } from "../../utils/datePicker.js";
+import { parseRoomGuests, roomGuestSearchParams } from "../utils/roomGuests.js";
 import { valueOf } from "../utils/customerUtils.js";
 import { CustomerFrame } from "../components/CustomerFrame.jsx";
 
 export function RoomSelectionPage() {
   const { idOrSlug } = useParams();
   const [searchParams] = useSearchParams();
-  const [dates, setDates] = useState(() => ({
-    checkIn: searchParams.get("checkIn") || "",
-    checkOut: searchParams.get("checkOut") || "",
-    adults: searchParams.get("adults") || "2",
-    children: searchParams.get("children") || "0",
-    rooms: searchParams.get("rooms") || "1",
-  }));
+  const [dates, setDates] = useState(() => {
+    const party = {
+      rooms: searchParams.get("rooms") || "1",
+      adults: searchParams.get("adults") || "2",
+      children: searchParams.get("children") || "0",
+    };
+    return {
+      checkIn: searchParams.get("checkIn") || "",
+      checkOut: searchParams.get("checkOut") || "",
+      roomGuests: parseRoomGuests(searchParams.get("roomGuests"), party),
+    };
+  });
   const [hotel, setHotel] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const navigate = useNavigate();
+  const checkInRef = useRef(null);
+  const checkOutRef = useRef(null);
   const loadHotel = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
+      const party = roomGuestSearchParams(dates.roomGuests);
       setHotel(
         await publicApi.hotelDetails(
           idOrSlug,
-          dates.checkIn && dates.checkOut ? dates : {},
+          dates.checkIn && dates.checkOut
+            ? { checkIn: dates.checkIn, checkOut: dates.checkOut, ...party }
+            : {},
         ),
       );
     } catch (err) {
@@ -50,7 +63,11 @@ export function RoomSelectionPage() {
       toast.error("Choose valid check-in and check-out dates.");
       return;
     }
-    const query = new URLSearchParams(dates);
+    const query = new URLSearchParams({
+      checkIn: dates.checkIn,
+      checkOut: dates.checkOut,
+      ...roomGuestSearchParams(dates.roomGuests),
+    });
     navigate(`/hotels/${idOrSlug}/rooms?${query}`, { replace: true });
   };
   const openCheckout = (room) => {
@@ -68,7 +85,13 @@ export function RoomSelectionPage() {
       );
       return;
     }
-    const query = new URLSearchParams({ hotelId, roomId, ...dates });
+    const query = new URLSearchParams({
+      hotelId,
+      roomId,
+      checkIn: dates.checkIn,
+      checkOut: dates.checkOut,
+      ...roomGuestSearchParams(dates.roomGuests),
+    });
     navigate(`/checkout?${query}`);
   };
 
@@ -86,63 +109,56 @@ export function RoomSelectionPage() {
       title={`Choose a room at ${hotel?.hotelName || "your hotel"}`}
       description="Availability and prices are checked against the hotel's current inventory."
     >
-      <form className="customer-panel stay-dates-form" onSubmit={submitDates}>
-        <label>
-          Check in
-          <input
-            className="huw-input"
-            type="date"
-            min={todayISO()}
-            value={dates.checkIn}
-            onChange={(e) => setDates({ ...dates, checkIn: e.target.value })}
-            required
-          />
-        </label>
-        <label>
-          Check out
-          <input
-            className="huw-input"
-            type="date"
-            min={dates.checkIn || todayISO()}
-            value={dates.checkOut}
-            onChange={(e) => setDates({ ...dates, checkOut: e.target.value })}
-            required
-          />
-        </label>
-        <label>
-          Adults
-          <input
-            className="huw-input"
-            type="number"
-            min="1"
-            max="30"
-            value={dates.adults}
-            onChange={(e) => setDates({ ...dates, adults: e.target.value })}
-          />
-        </label>
-        <label>
-          Children
-          <input
-            className="huw-input"
-            type="number"
-            min="0"
-            max="20"
-            value={dates.children}
-            onChange={(e) => setDates({ ...dates, children: e.target.value })}
-          />
-        </label>
-        <label>
-          Rooms
-          <input
-            className="huw-input"
-            type="number"
-            min="1"
-            max="20"
-            value={dates.rooms}
-            onChange={(e) => setDates({ ...dates, rooms: e.target.value })}
-          />
-        </label>
-        <button className="huw-btn" type="submit">
+      <form className="search-panel huw-search-bar search-panel-compact stay-dates-form" onSubmit={submitDates}>
+        <div className="search-field">
+          <label htmlFor="room-checkin-input">Check in</label>
+          <div className="search-input-wrap">
+            <CalendarDays size={16} className="search-field-icon" aria-hidden="true" />
+            <input
+              className="huw-input"
+              id="room-checkin-input"
+              ref={checkInRef}
+              type="date"
+              min={todayISO()}
+              value={dates.checkIn}
+              onChange={(e) => {
+                const checkIn = e.target.value;
+                setDates((current) => ({
+                  ...current,
+                  checkIn,
+                  checkOut: current.checkOut && current.checkOut <= checkIn ? "" : current.checkOut,
+                }));
+                if (checkOutRef.current) checkOutRef.current.min = dayAfter(checkIn);
+                openDatePicker(checkOutRef.current);
+              }}
+              onClick={(e) => openDatePicker(e.currentTarget)}
+              required
+            />
+          </div>
+        </div>
+        <div className="search-field">
+          <label htmlFor="room-checkout-input">Check out</label>
+          <div className="search-input-wrap">
+            <CalendarDays size={16} className="search-field-icon" aria-hidden="true" />
+            <input
+              className="huw-input"
+              id="room-checkout-input"
+              ref={checkOutRef}
+              type="date"
+              min={dates.checkIn ? dayAfter(dates.checkIn) : addDays(1)}
+              value={dates.checkOut}
+              onChange={(e) => setDates((current) => ({ ...current, checkOut: e.target.value }))}
+              onClick={(e) => openDatePicker(e.currentTarget)}
+              required
+            />
+          </div>
+        </div>
+        <RoomGuestSelector
+          compact
+          roomGuests={dates.roomGuests}
+          onChange={(roomGuests) => setDates((current) => ({ ...current, roomGuests }))}
+        />
+        <button className="huw-btn search-submit search-gold-btn" type="submit">
           Check dates
         </button>
       </form>

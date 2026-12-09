@@ -1,4 +1,4 @@
-const CACHE_PREFIX = 'hotelupwala-nearby-v1';
+const CACHE_PREFIX = 'hotelupwala-nearby-v2';
 
 export const NEARBY_CATEGORIES = [
   { id: 'all', label: 'All places' },
@@ -48,6 +48,41 @@ export function formatDistance(distanceKm) {
   return `${distanceKm.toFixed(distanceKm < 10 ? 1 : 0)} km`;
 }
 
+export function normalizeNearbyElements(elements = [], latitude, longitude) {
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180) return [];
+  return elements
+    .map((element) => {
+      const tags = element?.tags || {};
+      const name = [tags.name, tags['name:en']]
+        .find((candidate) => typeof candidate === 'string' && candidate.trim());
+      const id = element?.id;
+      if (id === undefined || id === null || !String(id).trim() || !Number.isSafeInteger(Number(id)) ||
+          Number(id) < 0 || !['node', 'way', 'relation'].includes(element?.type)) return null;
+      const placeLatitude = typeof element?.lat === 'number' ? element.lat : element?.center?.lat;
+      const placeLongitude = typeof element?.lon === 'number' ? element.lon : element?.center?.lon;
+      if (!name || !Number.isFinite(placeLatitude) || !Number.isFinite(placeLongitude) ||
+          placeLatitude < -90 || placeLatitude > 90 || placeLongitude < -180 || placeLongitude > 180) return null;
+      const distance = haversineKm(
+        { latitude, longitude },
+        { latitude: placeLatitude, longitude: placeLongitude }
+      );
+      if (distance > 10) return null;
+      return {
+        id: `${element.type}-${id}`,
+        name: name.trim(),
+        category: categoryForTags(tags),
+        latitude: placeLatitude,
+        longitude: placeLongitude,
+        distance,
+        address: tags['addr:full'] || tags['addr:street'] || tags['addr:city'] || '',
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.distance - b.distance)
+    .filter((place, index, all) => all.findIndex((item) => item.name === place.name) === index);
+}
+
 export function nearbyCacheKey(latitude, longitude) {
   return `${CACHE_PREFIX}:${latitude.toFixed(4)}:${longitude.toFixed(4)}`;
 }
@@ -92,35 +127,7 @@ export async function fetchNearbyPlaces(latitude, longitude, signal) {
       });
       if (!response.ok) throw new Error(`Nearby place provider returned ${response.status}`);
       const data = await response.json();
-      const places = (data.elements || [])
-        .map((element) => {
-          const placeLatitude = typeof element.lat === 'number'
-            ? element.lat
-            : element.center?.lat;
-          const placeLongitude = typeof element.lon === 'number'
-            ? element.lon
-            : element.center?.lon;
-          if (typeof placeLatitude !== 'number' || typeof placeLongitude !== 'number') return null;
-          const distance = haversineKm(
-            { latitude, longitude },
-            { latitude: placeLatitude, longitude: placeLongitude }
-          );
-          if (distance > 10) return null;
-          const tags = element.tags || {};
-          return {
-            id: String(element.id),
-            name: tags.name || tags['name:en'] || 'Nearby place',
-            category: categoryForTags(tags),
-            latitude: placeLatitude,
-            longitude: placeLongitude,
-            distance,
-            address: tags['addr:full'] || tags['addr:street'] || tags['addr:city'] || '',
-          };
-        })
-        .filter(Boolean)
-        .sort((a, b) => a.distance - b.distance)
-        .filter((place, index, all) => all.findIndex((item) => item.name === place.name) === index);
-      return places;
+      return normalizeNearbyElements(data.elements, latitude, longitude);
     } catch (error) {
       if (error.name === 'AbortError') throw error;
       lastError = error;

@@ -40,6 +40,9 @@ describe('Customer profile and addresses', () => {
     const c = await makeCustomer();
     const ok = await api().post('/api/v1/customer/profile/image').set(bearer(c.token)).attach('image', png, { filename: 'a.png', contentType: 'image/png' });
     expect(ok.status).toBe(200); expect(ok.body.data.profileImage.url).toMatch(/^\/uploads\/public\/profiles\//);
+    expect(ok.body.data.user.profileImage.url).toBe(ok.body.data.profileImage.url);
+    const profile = await api().get('/api/v1/customer/profile').set(bearer(c.token));
+    expect(profile.body.data.profileImage.url).toBe(ok.body.data.profileImage.url);
     const bad = await api().post('/api/v1/customer/profile/image').set(bearer(c.token)).attach('image', Buffer.from('GIF89a-not-allowed-here'), { filename: 'a.gif', contentType: 'image/gif' });
     expect(bad.status).toBe(400);
     expect((await api().post('/api/v1/customer/profile/image').set(bearer(c.token))).status).toBe(400);

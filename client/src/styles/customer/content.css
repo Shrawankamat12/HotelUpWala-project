@@ -1255,13 +1255,6 @@
   .detail-heading h1 {
     font-size: 34px;
   }
-  .sort-control {
-    width: 100%;
-    justify-content: space-between;
-  }
-  .sort-control select {
-    flex: 1;
-  }
   .listing-results .hotel-card-image {
     height: 215px;
   }

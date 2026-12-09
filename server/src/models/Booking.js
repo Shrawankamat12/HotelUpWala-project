@@ -20,9 +20,10 @@ const bookingSchema = new mongoose.Schema({
   checkIn: { type: Date, required: true },   // 00:00 UTC of the first night
   checkOut: { type: Date, required: true },  // 00:00 UTC of the departure day (not a stay night)
   nights: { type: Number, required: true, min: 1 },
-  roomQuantity: { type: Number, required: true, min: 1 },
+  roomQuantity: { type: Number, required: true, min: 1, max: 2 },
   adults: { type: Number, required: true, min: 1 },
   children: { type: Number, default: 0, min: 0 },
+  roomGuests: { type: [{ _id: false, adults: { type: Number, required: true, min: 1, max: 3 }, children: { type: Number, required: true, min: 0, max: 2 } }], default: undefined, validate: [(rooms) => rooms.length >= 1 && rooms.length <= 2 && rooms.every((room) => room.adults + room.children <= 3), 'Invalid room-wise guest distribution'] },
   guestDetails: {
     primary: { name: { type: String, required: true }, email: { type: String, required: true }, mobile: { type: String, required: true } },
     guests: [guestSchema],

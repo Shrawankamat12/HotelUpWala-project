@@ -8,6 +8,7 @@ export const HOTEL_SEARCH_QUERY_KEYS = [
   'adults',
   'children',
   'rooms',
+  'roomGuests',
   'propertyType',
   'sort',
   'page',

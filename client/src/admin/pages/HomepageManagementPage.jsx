@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, ExternalLink, Eye, EyeOff, ImagePlus, Save, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ExternalLink, Eye, EyeOff, ImagePlus, Mail, Save, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { adminService } from '../../services/adminService.js';
@@ -55,6 +55,8 @@ export function HomepageManagementPage() {
   const [homePage, setHomePage] = useState(null);
   const [aboutPage, setAboutPage] = useState(null);
   const [sections, setSections] = useState(HOMEPAGE_SECTIONS.map((section) => ({ ...section, visible: true })));
+  const [heroTitle, setHeroTitle] = useState('');
+  const [heroSubtitle, setHeroSubtitle] = useState('');
   const [heroIntervalMs, setHeroIntervalMs] = useState(DEFAULT_HERO_INTERVAL);
   const [aboutTitle, setAboutTitle] = useState('About HotelUpWala');
   const [aboutContent, setAboutContent] = useState('');
@@ -71,6 +73,8 @@ export function HomepageManagementPage() {
         const saved = home?.sections?.find((item) => item.key === section.key);
         return { ...section, order: saved?.order ?? section.order, visible: saved?.visible !== false };
       }).sort((a, b) => a.order - b.order || a.key.localeCompare(b.key)));
+      setHeroTitle(home?.heroTitle || '');
+      setHeroSubtitle(home?.heroSubtitle || '');
       setHeroIntervalMs(home?.heroIntervalMs || DEFAULT_HERO_INTERVAL);
       setAboutPage(about);
       setAboutTitle(about?.title || 'About HotelUpWala');
@@ -103,6 +107,8 @@ export function HomepageManagementPage() {
       slug: 'home',
       title: homePage?.title || 'Home',
       published: true,
+      heroTitle: heroTitle.trim(),
+      heroSubtitle: heroSubtitle.trim(),
       heroIntervalMs: Number(heroIntervalMs),
       sections: sections.map((section, order) => ({
         key: section.key,
@@ -196,17 +202,26 @@ export function HomepageManagementPage() {
               </div>
             ))}
           </div>
+          <div className="homepage-hero-copy-fields" style={{ display: 'grid', gap: 12, marginTop: 14 }}>
+            <label className="admin-field">Default hero heading (use a new line before &ldquo;Only at HotelUpWala&rdquo; for golden accent)
+              <input maxLength={150} value={heroTitle} onChange={(event) => setHeroTitle(event.target.value)} placeholder="Stay Smart. Stay Comfortable.&#10;Only at HotelUpWala" />
+            </label>
+            <label className="admin-field">Default hero subtitle
+              <input maxLength={300} value={heroSubtitle} onChange={(event) => setHeroSubtitle(event.target.value)} placeholder="Discover the best hotels across India with premium service and great prices." />
+            </label>
+          </div>
           <label className="admin-field homepage-interval-field">Hero slide interval (milliseconds)<input type="number" min="2500" max="15000" step="500" required value={heroIntervalMs} onChange={(event) => setHeroIntervalMs(Number(event.target.value))} /><small>Between 2.5 and 15 seconds. The customer page respects reduced-motion preferences.</small></label>
           <div className="admin-modal-actions"><button className="admin-button primary" type="submit" disabled={savingLayout}><Save size={14} />{savingLayout ? 'Publishing…' : 'Save & publish layout'}</button></div>
         </form>
       </section>
 
       <section className="homepage-content-links">
-        <Link to="/admin/catalogue?resource=banners"><ImagePlus size={19} /><span><strong>Hero slides & promotions</strong><small>Upload imagery, edit copy, dates, links, activation and order.</small></span></Link>
-        <Link to="/admin/catalogue?resource=cities"><ImagePlus size={19} /><span><strong>Places to begin</strong><small>Manage destination name, description, image, mapping and order.</small></span></Link>
-        <Link to="/admin/catalogue?resource=propertyTypes"><ImagePlus size={19} /><span><strong>Property types</strong><small>Manage active categories using existing property type values.</small></span></Link>
-        <Link to="/admin/hotels"><Eye size={19} /><span><strong>Featured hotels & visibility</strong><small>Approve properties, control public visibility and choose featured stays.</small></span></Link>
-        <Link to="/admin/coupons"><Save size={19} /><span><strong>Offers & coupon rules</strong><small>Manage real public coupons and their validity periods.</small></span></Link>
+        <Link to="/admin/catalogue?resource=banners"><ImagePlus size={19} /><span><strong>Hero slides &amp; promotions</strong><small>Upload imagery, edit copy, dates, links, activation and order.</small></span></Link>
+        <Link to="/admin/catalogue?resource=cities"><ImagePlus size={19} /><span><strong>Popular destinations</strong><small>Manage destination name, description, image, mapping and order.</small></span></Link>
+        <Link to="/admin/catalogue?resource=propertyTypes"><ImagePlus size={19} /><span><strong>Property categories</strong><small>Manage active categories using existing property type values.</small></span></Link>
+        <Link to="/admin/hotels"><Eye size={19} /><span><strong>Featured &amp; popular hotels</strong><small>Approve properties, control public visibility and choose featured stays.</small></span></Link>
+        <Link to="/admin/coupons"><Save size={19} /><span><strong>Offers &amp; coupon rules</strong><small>Manage real public coupons and their validity periods.</small></span></Link>
+        <Link to="/admin/inbox?tab=newsletter"><Mail size={19} /><span><strong>Newsletter subscribers</strong><small>View, search and manage subscribed customer emails.</small></span></Link>
       </section>
 
       <section className="admin-panel homepage-editor-panel">

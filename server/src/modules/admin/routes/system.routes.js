@@ -37,9 +37,11 @@ r.get('/reviews', ...adminGuard('content.manage'), validate({ query: ev.adminRev
 r.post('/reviews/:id/approve', ...adminGuard('content.manage'), validate({ params: idParam, body: ev.moderateBody }), eng.moderateReview('approved'));
 r.post('/reviews/:id/reject', ...adminGuard('content.manage'), validate({ params: idParam, body: ev.moderateBody }), eng.moderateReview('rejected'));
 
-// ---- inbox
+// ---- inbox & newsletter
 r.get('/contact-messages', ...adminGuard('support.manage'), validate({ query: sv.contactQuery }), sys.contactMessages);
 r.patch('/contact-messages/:id', ...adminGuard('support.manage'), validate({ params: idParam, body: sv.contactUpdate }), sys.updateContact);
+r.get('/newsletter', ...adminGuard('content.manage'), validate({ query: sv.newsletterQuery }), sys.newsletterSubscribers);
+r.delete('/newsletter/:id', ...adminGuard('content.manage'), validate({ params: idParam }), sys.removeNewsletterSubscriber);
 r.get('/support/tickets', ...adminGuard('support.manage'), validate({ query: sv.adminTicketQuery }), sys.tickets);
 r.get('/support/tickets/:id', ...adminGuard('support.manage'), validate({ params: idParam }), sys.ticketDetail);
 r.post('/support/tickets/:id/messages', ...adminGuard('support.manage'), validate({ params: idParam, body: ev.messageBody }), sys.ticketReply);

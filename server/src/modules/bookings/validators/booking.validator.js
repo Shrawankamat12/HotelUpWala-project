@@ -1,19 +1,36 @@
 import { z } from 'zod';
 import * as c from '../../../validators/common.js';
+import { normalizeRoomGuestParty, roomGuestPartyIssues } from '../../../utils/roomGuests.js';
 
+const roomGuestSchema = z.object({
+  adults: z.number().int().min(1).max(3),
+  children: z.number().int().min(0).max(2),
+}).strict();
 const stay = {
   hotelId: c.objectId, roomId: c.objectId, checkIn: c.dateOnly, checkOut: c.dateOnly,
-  rooms: z.number().int().min(1).max(20).default(1), adults: z.number().int().min(1).max(30).default(2), children: z.number().int().min(0).max(20).default(0),
+  rooms: z.number().int().min(1).max(2).optional(),
+  adults: z.number().int().min(1).max(6).optional(),
+  children: z.number().int().min(0).max(4).optional(),
+  roomGuests: z.array(roomGuestSchema).max(2).optional(),
   couponCode: z.string().trim().toUpperCase().max(24).optional(),
 };
-export const quoteBody = z.object(stay).strict();
-export const couponValidateBody = z.object(stay).strict();
-export const createBookingBody = z.object({
+const withRoomGuestParty = (schema) => schema
+  .superRefine((party, ctx) => {
+    roomGuestPartyIssues(party).forEach((issue) => ctx.addIssue({ code: 'custom', ...issue }));
+  })
+  .transform(normalizeRoomGuestParty);
+export const quoteBody = withRoomGuestParty(z.object(stay).strict());
+export const publicQuoteBody = withRoomGuestParty(z.object({
+  hotelId: stay.hotelId, roomId: stay.roomId, checkIn: stay.checkIn, checkOut: stay.checkOut,
+  rooms: stay.rooms, adults: stay.adults, children: stay.children, roomGuests: stay.roomGuests,
+}).strict());
+export const couponValidateBody = withRoomGuestParty(z.object(stay).strict());
+export const createBookingBody = withRoomGuestParty(z.object({
   ...stay,
   guests: z.array(z.object({ name: c.name, type: z.enum(['adult', 'child']).default('adult'), age: z.number().int().min(0).max(120).optional() })).max(30).optional(),
   primaryGuest: z.object({ name: c.name, email: c.email, mobile: c.mobile }).optional(),
   specialRequests: z.string().trim().max(500).optional(), arrivalTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
-}).strict();
+}).strict());
 export const listBookingsQuery = c.pageQuery.extend({ status: z.enum(['upcoming', 'completed', 'cancelled', 'pending_payment', 'all']).default('all') }).strict();
 export const cancelBody = z.object({ reason: z.string().trim().min(3, 'Please tell us why').max(300) }).strict();
 export const cancelRequestBody = z.object({ reason: z.string().trim().min(10).max(500) }).strict();

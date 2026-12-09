@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { haversineKm, categoryForTags, formatDistance } from './nearbyPlaces.js';
+import { haversineKm, categoryForTags, formatDistance, normalizeNearbyElements } from './nearbyPlaces.js';
 
 describe('nearby places utilities', () => {
   it('calculates Haversine distance and applies a strict boundary', () => {
@@ -21,5 +21,19 @@ describe('nearby places utilities', () => {
   it('formats approximate distances for readable cards', () => {
     expect(formatDistance(0.45)).toBe('450 m');
     expect(formatDistance(1.2)).toBe('1.2 km');
+  });
+
+  it('omits unnamed, malformed, and out-of-range provider records', () => {
+    const places = normalizeNearbyElements([
+      { type: 'node', id: 1, lat: 28.614, lon: 77.209, tags: { amenity: 'hospital' } },
+      { type: 'node', id: 2, lat: 28.615, lon: 77.209, tags: { name: '  ' } },
+      { type: 'node', id: 3, lat: 91, lon: 77.209, tags: { name: 'Invalid coordinates' } },
+      { type: 'node', lat: 28.614, lon: 77.209, tags: { name: 'Missing provider id' } },
+      { type: 'node', id: '', lat: 28.614, lon: 77.209, tags: { name: 'Empty provider id' } },
+      { type: 'node', id: 4, center: { lat: 28.614, lon: 77.21 }, tags: { 'name:en': '  City Hospital  ' } },
+    ], 28.6139, 77.209);
+    expect(places).toHaveLength(1);
+    expect(places[0]).toMatchObject({ id: 'node-4', name: 'City Hospital', category: 'attractions' });
+    expect(places[0].distance).toBeGreaterThan(0);
   });
 });

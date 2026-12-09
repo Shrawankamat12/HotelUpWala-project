@@ -5,6 +5,8 @@ import * as c from '../controllers/public.controller.js';
 import * as hv from '../validators/hotel.validator.js';
 import * as pv from '../validators/public.validator.js';
 import * as iv from '../../inventory/validators/inventory.validator.js';
+import * as bv from '../../bookings/validators/booking.validator.js';
+import * as bookingController from '../../bookings/controllers/booking.controller.js';
 
 const r = Router();
 r.get('/hotels', validate({ query: hv.searchQuery }), c.search);
@@ -22,4 +24,6 @@ r.get('/public/banners', validate({ query: pv.bannerQuery }), c.banners);
 r.get('/public/cms/:slug', validate({ params: pv.slugParam }), c.cms);
 r.post('/contact', publicFormLimiter, validate({ body: pv.contactBody }), c.contact);
 r.post('/public/newsletter', publicFormLimiter, validate({ body: pv.newsletterBody }), c.newsletter);
+// The app-wide globalLimiter protects quote traffic without the stricter public-form quota.
+r.post('/public/booking-quote', validate({ body: bv.publicQuoteBody }), bookingController.publicQuote);
 export default r;

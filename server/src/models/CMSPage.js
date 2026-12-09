@@ -5,6 +5,8 @@ const schema = new mongoose.Schema({
   title: { type: String, required: true },
   content: { type: String, default: '' }, // HTML/markdown rendered by the frontend; sanitised before storage
   image: { url: String, publicId: String, storage: { type: String, enum: ['cloudinary', 'local'] } },
+  heroTitle: { type: String, trim: true, maxlength: 150 },
+  heroSubtitle: { type: String, trim: true, maxlength: 300 },
   heroIntervalMs: { type: Number, min: 2500, max: 15000 },
   sections: [{ key: String, title: String, body: String, items: [String], order: Number, visible: Boolean, icon: String }], // structured blocks for public pages and homepage layout
   metaTitle: String, metaDescription: String,

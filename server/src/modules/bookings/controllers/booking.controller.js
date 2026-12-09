@@ -18,6 +18,7 @@ const mine = async (req, id) => {
 };
 
 export const quote = asyncHandler(async (req, res) => ok(res, svc.publicQuote(await svc.buildQuote(req.user, req.valid.body))));
+export const publicQuote = asyncHandler(async (req, res) => ok(res, svc.publicQuote(await svc.buildQuote(null, req.valid.body))));
 export const validateCoupon = asyncHandler(async (req, res) => {
   const ctx = await svc.buildQuote(req.user, { ...req.valid.body, couponCode: req.valid.body.couponCode });
   if (!ctx.coupon) throw ApiError.badRequest('couponCode is required', 'COUPON_REQUIRED');

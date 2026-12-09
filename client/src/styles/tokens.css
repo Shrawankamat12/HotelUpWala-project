@@ -4,7 +4,10 @@
 
 :root {
   --navy: #102a43;
-  --or: #ff8a34;
+  --navy-deep: #0b1f33;
+  --gold: #f5b731;
+  --gold-hover: #e5a51c;
+  --or: #f59e0b;
   --grey: #f4f6f9;
   --tx: #334e68;
   --muted: #718096;

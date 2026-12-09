@@ -16,7 +16,8 @@
 .customer-form label, .stay-dates-form label { display: flex; flex-direction: column; gap: 6px; color: #536a7f; font-size: 11px; font-weight: 600; }
 .customer-form .huw-btn { align-self: flex-start; }
 .customer-form .huw-textarea { resize: vertical; }
-.stay-dates-form { display: grid; grid-template-columns: repeat(5, minmax(95px, 1fr)) auto; align-items: end; gap: 12px; margin-bottom: 20px; }
+.stay-dates-form { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) minmax(230px, 1.3fr) auto; align-items: end; gap: 12px; margin-bottom: 20px; }
+.search-panel.huw-search-bar.stay-dates-form { grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) minmax(230px, 1.3fr) auto; }
 .customer-note { display: flex; align-items: flex-start; gap: 10px; margin: 14px 0; padding: 13px 15px; border: 1px solid #f1d7bc; border-radius: 10px; background: #fffaf3; color: #815c39; font-size: 12px; }
 .customer-note svg { flex: 0 0 auto; margin-top: 1px; }
 .customer-room-list, .customer-booking-list, .customer-address-list, .customer-notifications, .customer-ticket-list, .customer-review-list { display: flex; flex-direction: column; gap: 13px; }
@@ -102,11 +103,19 @@
   .customer-summary { position: static; }
   .account-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@media (max-width: 1180px) {
+  .search-panel.huw-search-bar.stay-dates-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .search-panel.huw-search-bar.stay-dates-form .room-guest-selector,
+  .search-panel.huw-search-bar.stay-dates-form .huw-btn { grid-column: span 2; }
+}
 @media (max-width: 640px) {
   .customer-page { padding-top: 30px; padding-bottom: 50px; }
   .customer-heading { align-items: flex-start; flex-direction: column; }
   .customer-panel { padding: 17px; }
   .stay-dates-form, .customer-form-grid { grid-template-columns: 1fr 1fr; }
+  .search-panel.huw-search-bar.stay-dates-form { grid-template-columns: 1fr 1fr; }
+  .search-panel.huw-search-bar.stay-dates-form .room-guest-selector,
+  .search-panel.huw-search-bar.stay-dates-form .huw-btn { grid-column: 1 / -1; }
   .stay-dates-form .huw-btn { grid-column: 1 / -1; }
   .customer-room-card, .customer-booking-card, .address-card { align-items: flex-start; flex-direction: column; }
   .customer-room-action, .customer-booking-side { min-width: 0; align-items: flex-start; }

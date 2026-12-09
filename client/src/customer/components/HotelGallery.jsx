@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Images, X } from 'lucide-react';
+import { ArrowRight, Camera, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 export default function HotelGallery({ images, hotelName }) {
@@ -24,27 +24,38 @@ export default function HotelGallery({ images, hotelName }) {
   }
 
   const move = (step) => setActiveIndex((current) => (current + step + images.length) % images.length);
+  const visible = images.slice(0, 5);
 
   return (
     <>
-      <div className={`detail-gallery gallery-count-${Math.min(images.length, 5)}`}>
-        {images.slice(0, 5).map((image, index) => (
+      <div className="hd-gallery-wrap">
+        <div className={`hd-gallery hd-gallery-${visible.length}`}>
+          {visible.map((image, index) => (
+            <button
+              type="button"
+              key={`${image}-${index}`}
+              className="hd-gallery-item"
+              onClick={() => setActiveIndex(index)}
+              aria-label={`View ${hotelName} photo ${index + 1}`}
+            >
+              <img src={image} alt={`${hotelName} view ${index + 1}`} loading={index === 0 ? 'eager' : 'lazy'} />
+              {index === 0 && (
+                <span className="hd-photo-count"><Camera size={15} /> 1 / {images.length}</span>
+              )}
+            </button>
+          ))}
+        </div>
+        {images.length > 1 && (
           <button
             type="button"
-            key={`${image}-${index}`}
-            className="detail-gallery-item"
-            onClick={() => setActiveIndex(index)}
-            aria-label={`View ${hotelName} photo ${index + 1}`}
+            className="hd-view-all"
+            onClick={() => setActiveIndex(0)}
+            aria-label={`View all ${images.length} photos of ${hotelName}`}
           >
-            <img src={image} alt={`${hotelName} view ${index + 1}`} />
+            View All Photos <ArrowRight size={16} />
           </button>
-        ))}
+        )}
       </div>
-      {images.length > 0 && (
-        <button type="button" className="view-all-photos" onClick={() => setActiveIndex(0)}>
-          <Images size={16} /> View all photos
-        </button>
-      )}
       {activeIndex !== null && (
         <div className="gallery-lightbox" role="dialog" aria-modal="true" aria-label={`${hotelName} photo gallery`}>
           <button type="button" className="gallery-lightbox-close" onClick={() => setActiveIndex(null)} aria-label="Close gallery"><X size={22} /></button>

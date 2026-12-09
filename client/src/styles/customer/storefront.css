@@ -111,8 +111,8 @@ textarea:focus-visible {
   align-items: center;
   min-height: 590px;
   overflow: hidden;
-  background-color: #102a43;
-  background-image: var(--hero-image, linear-gradient(118deg, #102a43 5%, #1b4360 54%, #284d62 100%));
+  background-color: #0b2340;
+  background-image: linear-gradient(118deg, #0b2340 5%, #102a43 54%, #284d62 100%);
   background-position: center;
   background-size: cover;
   color: #fff;
@@ -179,7 +179,7 @@ textarea:focus-visible {
 
 .hero-slider-controls button.active:not(.hero-slider-arrow)::after {
   width: 48px;
-  background: #ffad67;
+  background: #f5b51b;
 }
 
 .hero-slider-controls .hero-slider-arrow {

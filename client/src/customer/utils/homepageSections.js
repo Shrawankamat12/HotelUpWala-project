@@ -1,13 +1,29 @@
 export const HOMEPAGE_SECTIONS = [
   { key: 'hero', label: 'Hero slider', order: 0 },
-  { key: 'trust', label: 'Trust highlights', order: 10 },
-  { key: 'destinations', label: 'Places to begin', order: 20 },
-  { key: 'propertyTypes', label: 'Property types', order: 30 },
-  { key: 'featuredHotels', label: 'Featured hotels', order: 40 },
+  { key: 'destinations', label: 'Popular destinations', order: 10 },
+  { key: 'propertyTypes', label: 'Property types', order: 20 },
+  { key: 'featuredHotels', label: 'Popular hotels', order: 30 },
+  { key: 'trust', label: 'Trust highlights', order: 40 },
   { key: 'offers', label: 'Offers and promotions', order: 50 },
-  { key: 'about', label: 'About HotelUpWala', order: 60 },
-  { key: 'newsletter', label: 'Newsletter', order: 70 },
+  { key: 'newsletter', label: 'Newsletter', order: 60 },
+  { key: 'about', label: 'About HotelUpWala', order: 70 },
 ];
+
+export function mergeHomepageHotels(featuredHotels, popularHotels) {
+  const seen = new Set();
+  const merged = [];
+  [...(Array.isArray(featuredHotels) ? featuredHotels : []), ...(Array.isArray(popularHotels) ? popularHotels : [])]
+    .forEach((hotel) => {
+      if (!hotel) return;
+      const identity = hotel.slug || hotel.id || hotel._id;
+      if (identity) {
+        if (seen.has(String(identity))) return;
+        seen.add(String(identity));
+      }
+      merged.push(hotel);
+    });
+  return merged;
+}
 
 export function getHomepageSectionLayout(configuredSections) {
   const configured = new Map(

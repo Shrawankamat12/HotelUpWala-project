@@ -130,9 +130,21 @@ export const verifyUserEmail = asyncHandler(async (req, res) => {
 // ------------------------------------------------------------ inbox: contact messages & support tickets
 export const contactMessages = asyncHandler(async (req, res) => {
   const { page, limit, status } = req.valid.query;
-  const f = { ...(status && { status }) };
+  const f = { subject: { $ne: 'Newsletter subscription' }, ...(status && { status }) };
   const [items, total] = await Promise.all([ContactMessage.find(f).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), ContactMessage.countDocuments(f)]);
   paginated(res, items, { page, limit, total });
+});
+export const newsletterSubscribers = asyncHandler(async (req, res) => {
+  const { page, limit, q } = req.valid.query;
+  const f = { subject: 'Newsletter subscription', ...(q ? { email: { $regex: escapeRegex(q), $options: 'i' } } : {}) };
+  const [items, total] = await Promise.all([ContactMessage.find(f).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).select('email status createdAt').lean(), ContactMessage.countDocuments(f)]);
+  paginated(res, items, { page, limit, total });
+});
+export const removeNewsletterSubscriber = asyncHandler(async (req, res) => {
+  const deleted = await ContactMessage.findOneAndDelete({ _id: req.valid.params.id, subject: 'Newsletter subscription' });
+  if (!deleted) throw ApiError.notFound('Subscriber not found');
+  await audit(req, { action: 'newsletter.delete', entityType: 'ContactMessage', entityId: deleted._id, summary: deleted.email });
+  ok(res, { deleted: true });
 });
 export const updateContact = asyncHandler(async (req, res) => {
   const m = await ContactMessage.findByIdAndUpdate(req.valid.params.id, { $set: { ...req.valid.body, handledBy: req.user._id } }, { returnDocument: 'after' });

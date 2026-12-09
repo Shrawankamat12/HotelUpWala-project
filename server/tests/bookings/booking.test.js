@@ -10,6 +10,34 @@ beforeAll(startApp); afterAll(stopApp);
 beforeEach(() => mockGateway.reset());
 
 describe('Price calculation (server-side, never trusts the client)', () => {
+  it('enforces guest limits per room and persists the validated room distribution', async () => {
+    const vendor = await makeVendor();
+    const customer = await makeCustomer();
+    const { hotel, room } = await makeHotel(vendor.vendor, { totalRooms: 3 });
+    const guests = [{ adults: 2, children: 1 }, { adults: 2, children: 0 }];
+    const valid = stay(hotel, room, { rooms: 2, adults: 4, children: 1, roomGuests: guests });
+    const quote = await api().post('/api/v1/bookings/quote').set(bearer(customer.token)).send(valid);
+    expect(quote.status).toBe(200);
+    expect(quote.body.data).toMatchObject({ rooms: 2, adults: 4, children: 1, roomGuests: guests });
+
+    const invalidRequests = [
+      { ...valid, rooms: 3, roomGuests: [...guests, { adults: 1, children: 0 }] },
+      { ...valid, rooms: 1, adults: 4, children: 0, roomGuests: [{ adults: 4, children: 0 }] },
+      { ...valid, rooms: 1, adults: 3, children: 1, roomGuests: [{ adults: 3, children: 1 }] },
+      { ...valid, rooms: 1, adults: 2, children: 2, roomGuests: [{ adults: 2, children: 2 }] },
+      { ...valid, adults: 3, children: 1 },
+    ];
+    for (const body of invalidRequests) {
+      expect((await api().post('/api/v1/bookings/quote').set(bearer(customer.token)).send(body)).status).toBe(400);
+      expect((await api().post('/api/v1/bookings').set(bearer(customer.token)).send(body)).status).toBe(400);
+    }
+
+    const created = await book(customer, valid);
+    expect(created.status).toBe(201);
+    expect(created.body.data.booking.roomGuests).toEqual(guests);
+    expect((await M.Booking.findById(created.body.data.booking.id)).roomGuests).toEqual(guests);
+  });
+
   it('computes room charges, extra guests, slab tax, platform fee, commission', async () => {
     const v = await makeVendor(); const c = await makeCustomer();
     const { hotel, room } = await makeHotel(v.vendor, { basePrice: 5000 });

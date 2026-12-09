@@ -19,6 +19,8 @@ export const publicApi = {
     api.get(`/hotels/${idOrSlug}/reviews`, { params }).then((r) => r.data),
   roomAvailability: (idOrSlug, roomId, params) =>
     api.get(`/hotels/${idOrSlug}/rooms/${roomId}/availability`, { params }).then((r) => r.data.data),
+  bookingQuote: (payload) =>
+    api.post('/public/booking-quote', payload).then((r) => r.data.data),
   roomCalendar: (idOrSlug, roomId, month) =>
     api.get(`/hotels/${idOrSlug}/rooms/${roomId}/calendar`, { params: { month } }).then((r) => r.data.data),
 };

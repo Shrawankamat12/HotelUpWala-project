@@ -19,6 +19,7 @@ import { emitToVendor } from '../../../sockets/index.js';
 import { bookingConfirmedEmail, bookingPendingVendorEmail, bookingCancelledEmail, vendorNewBookingEmail } from '../../../templates/email.js';
 import { audit } from '../../audit/services/audit.service.js';
 import logger from '../../../config/logger.js';
+import { normalizeRoomGuestParty, roomGuestPartyIssues } from '../../../utils/roomGuests.js';
 
 const nightsOf = (b) => eachNight(b.checkIn, b.checkOut);
 const ACTIVE_FOR_FIRST_COUPON = [S.FAILED, S.EXPIRED];
@@ -46,9 +47,13 @@ export async function buildQuote(user, input) {
   if (!room) throw ApiError.notFound('Room not found', 'ROOM_NOT_FOUND');
   const stay = await parseStay(input);
   if (!stay) throw ApiError.badRequest('checkIn and checkOut are required', 'INVALID_DATES');
-  const qty = input.rooms; const adults = input.adults; const children = input.children || 0;
-  if (qty > settings.maxRoomsPerBooking) throw ApiError.badRequest(`You can book at most ${settings.maxRoomsPerBooking} rooms at a time`, 'TOO_MANY_ROOMS');
-  if (!roomFits(room, { adults, children, rooms: qty })) throw ApiError.unprocessable('This room type cannot accommodate your party. Add rooms or choose a larger room.', 'CAPACITY_EXCEEDED');
+  const partyIssues = roomGuestPartyIssues(input);
+  if (partyIssues.length) throw ApiError.badRequest(partyIssues[0].message, 'INVALID_GUEST_PARTY', { issues: partyIssues });
+  const party = normalizeRoomGuestParty(input);
+  const { rooms: qty, adults, children, roomGuests } = party;
+  const maxRooms = Math.min(2, settings.maxRoomsPerBooking || 2);
+  if (qty > maxRooms) throw ApiError.badRequest(`You can book at most ${maxRooms} rooms at a time`, 'TOO_MANY_ROOMS');
+  if (!roomFits(room, party)) throw ApiError.unprocessable('This room type cannot accommodate the guests assigned to each room. Choose a room with more capacity.', 'CAPACITY_EXCEEDED');
   const nights = eachNight(stay.ci, stay.co);
   const avail = await checkAvailability(room._id, nights, qty);
   if (!avail.available) throw ApiError.conflict('The selected room is not available for all of your dates', 'ROOM_UNAVAILABLE', { soldOutDates: avail.soldOutDates.map((d) => d.toISOString().slice(0, 10)) });
@@ -64,14 +69,14 @@ export async function buildQuote(user, input) {
     couponInfo = ev.coupon; discount = ev.discount; fundedBy = ev.coupon.fundedBy;
   }
   const quote = computeQuote({ rows, qty, adults, children, room, settings, discount, couponFundedBy: fundedBy, commissionPercent: percent, commissionSource: source });
-  return { settings, hotel, room, vendor, stay, nights, qty, adults, children, quote, coupon: couponInfo, rows };
+  return { settings, hotel, room, vendor, stay, nights, qty, adults, children, roomGuests, quote, coupon: couponInfo, rows };
 }
 
 export const publicQuote = (ctx) => {
   const { quote: q, hotel, room, stay, coupon } = ctx;
   return {
     hotelId: hotel._id, hotelName: hotel.hotelName, roomId: room._id, roomName: room.roomName, checkIn: stay.ci.toISOString().slice(0, 10), checkOut: stay.co.toISOString().slice(0, 10),
-    nights: q.nights, rooms: ctx.qty, adults: ctx.adults, children: ctx.children, currency: 'INR',
+    nights: q.nights, rooms: ctx.qty, adults: ctx.adults, children: ctx.children, roomGuests: ctx.roomGuests, currency: 'INR',
     nightly: q.nightly.map((n) => ({ date: n.date.toISOString().slice(0, 10), price: n.price, extraGuestCharge: n.extraGuestCharge })),
     roomCharges: q.roomCharges, extraGuests: q.extraGuests, extraGuestCharges: q.extraGuestCharges, subtotal: q.subtotal, discount: q.discount,
     coupon: coupon ? { code: coupon.code, title: coupon.title, discountAmount: q.discount } : null, taxes: q.taxes, platformFee: q.platformFee, totalAmount: q.totalAmount,
@@ -99,12 +104,12 @@ export async function createBooking(user, input, idempotencyKey) {
     }
   }
   const ctx = await buildQuote(user, input);
-  const { hotel, room, vendor, quote, nights, qty } = ctx;
+  const { hotel, room, vendor, quote, nights, qty, roomGuests } = ctx;
   const policy = room.cancellationPolicy?.rules?.length ? room.cancellationPolicy : hotel.cancellationPolicy;
   const guestsIn = input.guests || [];
   if (guestsIn.length > ctx.adults + ctx.children) throw ApiError.badRequest('More guest names than guests', 'INVALID_GUESTS');
   const doc = {
-    customerId: user._id, vendorId: hotel.vendorId, hotelId: hotel._id, roomId: room._id, checkIn: ctx.stay.ci, checkOut: ctx.stay.co, nights: nights.length, roomQuantity: qty, adults: ctx.adults, children: ctx.children,
+    customerId: user._id, vendorId: hotel.vendorId, hotelId: hotel._id, roomId: room._id, checkIn: ctx.stay.ci, checkOut: ctx.stay.co, nights: nights.length, roomQuantity: qty, adults: ctx.adults, children: ctx.children, roomGuests,
     guestDetails: { primary: input.primaryGuest || { name: user.name, email: user.email, mobile: user.mobile }, guests: guestsIn, specialRequests: input.specialRequests, arrivalTime: input.arrivalTime },
     hotelSnapshot: { hotelName: hotel.hotelName, slug: hotel.slug, address: hotel.address, city: hotel.city, state: hotel.state, checkInTime: hotel.checkInTime, checkOutTime: hotel.checkOutTime, vendorBusinessName: vendor.businessName, vendorGSTIN: vendor.GSTIN, image: hotel.images?.[0]?.url },
     priceSnapshot: { roomName: room.roomName, mealPlan: room.mealPlan, bedType: room.bedType, currency: 'INR', nightly: quote.nightly, roomCharges: quote.roomCharges, extraGuestCharges: quote.extraGuestCharges, extraGuests: quote.extraGuests },

@@ -1,6 +1,4 @@
 
-
-
 import mongoose from 'mongoose';
 import { User } from './src/models/index.js';
 const ADMIN_EMAIL = 'admin@demo.hotelupwala.test';

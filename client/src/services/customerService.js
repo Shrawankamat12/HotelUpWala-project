@@ -8,7 +8,6 @@ export const customerService = {
     fd.append('image', file);
     return customerApi
       .post('/customer/profile/image', fd, {
-        headers: { 'Content-Type': 'multipart/form-data' },
         onUploadProgress,
       })
       .then((r) => r.data.data);

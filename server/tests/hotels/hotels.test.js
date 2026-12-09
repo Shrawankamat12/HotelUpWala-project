@@ -198,4 +198,40 @@ describe('Public search, filters, sorting, pagination', () => {
     const cats = (await api().get('/api/v1/public/categories')).body.data;
     expect(cats.find((c) => c.slug === 'couple-friendly').hotels).toBeGreaterThanOrEqual(1);
   });
+  it('date-filtered search excludes rooms that cannot accommodate the requested number of children', async () => {
+    const v = await makeVendor();
+    const { hotel } = await makeHotel(v.vendor, {
+      city: 'Childsearch',
+      roomOver: { maxChildren: 0, maxGuests: 3 },
+    });
+    const query = `city=childsearch&checkIn=${futureDate(10)}&checkOut=${futureDate(12)}&adults=2&children=1`;
+    const result = await api().get(`/api/v1/hotels?${query}`);
+    expect(result.status).toBe(200);
+    expect(result.body.meta.total).toBe(0);
+    expect(result.body.data.some((item) => item.id === String(hotel._id))).toBe(false);
+  });
+  it('validates room-wise guest counts and keeps aggregate search totals consistent', async () => {
+    const vendor = await makeVendor();
+    await makeHotel(vendor.vendor, { city: 'Roomwise Search' });
+    const guests = [{ adults: 2, children: 1 }, { adults: 2, children: 0 }];
+    const query = new URLSearchParams({
+      city: 'roomwise search',
+      rooms: '2',
+      adults: '4',
+      children: '1',
+      roomGuests: JSON.stringify(guests),
+    });
+    expect((await api().get(`/api/v1/hotels?${query}`)).body.meta.total).toBe(1);
+
+    for (const invalid of [
+      'rooms=3',
+      'rooms=1&adults=4',
+      'rooms=1&adults=3&children=1',
+      'rooms=1&adults=2&children=2',
+      `rooms=2&adults=4&children=0&roomGuests=${encodeURIComponent(JSON.stringify(guests))}`,
+      `rooms=2&adults=4&children=1&roomGuests=${encodeURIComponent(JSON.stringify([{ adults: 3, children: 1 }, { adults: 1, children: 0 }]))}`,
+    ]) {
+      expect((await api().get(`/api/v1/hotels?${invalid}`)).status).toBe(400);
+    }
+  });
 });

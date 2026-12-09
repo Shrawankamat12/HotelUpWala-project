@@ -192,13 +192,17 @@ export const adminService = {
       .post(`/admin/reviews/${id}/reject`, note ? { note } : {})
       .then((r) => r.data.data),
 
-  // Inbox
+  // Inbox & Newsletter
   listContactMessages: (params) =>
     adminApi.get("/admin/contact-messages", { params }).then((r) => r.data),
   updateContactMessage: (id, payload) =>
     adminApi
       .patch(`/admin/contact-messages/${id}`, payload)
       .then((r) => r.data.data),
+  listNewsletterSubscribers: (params) =>
+    adminApi.get("/admin/newsletter", { params }).then((r) => r.data),
+  removeNewsletterSubscriber: (id) =>
+    adminApi.delete(`/admin/newsletter/${id}`).then((r) => r.data.data),
   listTickets: (params) =>
     adminApi.get("/admin/support/tickets", { params }).then((r) => r.data),
   getTicket: (id) =>

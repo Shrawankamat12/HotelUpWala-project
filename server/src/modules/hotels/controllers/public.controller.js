@@ -1,7 +1,9 @@
 import { asyncHandler } from '../../../utils/asyncHandler.js';
 import { ok, created, paginated } from '../../../utils/response.js';
 import ApiError from '../../../utils/ApiError.js';
-import { Hotel, City, Category, Amenity, Banner, Coupon, Faq, CMSPage, Review, ContactMessage } from '../../../models/index.js';
+import { Hotel, City, Category, Amenity, Banner, Coupon, Faq, CMSPage, ContactMessage } from '../../../models/index.js';
+import { PROPERTY_TYPES } from '../../../constants/index.js';
+import { getSettings } from '../../../services/settingsService.js';
 import * as hotels from '../services/hotel.service.js';
 import { notifyAdmins } from '../../notifications/services/notification.service.js';
 
@@ -18,7 +20,10 @@ export const hotelReviews = asyncHandler(async (req, res) => {
 });
 
 const cityCounts = async () => {
-  const agg = await Hotel.aggregate([{ $match: Hotel.publicFilter() }, { $group: { _id: '$cityKey', hotels: { $sum: 1 }, from: { $min: '$startingPrice' } } }]);
+  const agg = await Hotel.aggregate([
+    { $match: Hotel.publicFilter() },
+    { $group: { _id: '$cityKey', name: { $first: '$city' }, state: { $first: '$state' }, hotels: { $sum: 1 }, from: { $min: '$startingPrice' } } },
+  ]);
   return new Map(agg.map((a) => [a._id, a]));
 };
 export const cities = asyncHandler(async (_req, res) => {
@@ -32,8 +37,33 @@ async function categoryList() {
   return Promise.all(cats.map(async (c) => {
     const m = c.match || { field: 'category' };
     const f = m.field === 'coupleFriendly' ? { coupleFriendly: true } : m.field === 'propertyType' ? { propertyType: m.value } : { category: c._id };
-    return { id: c._id, name: c.name, slug: c.slug, icon: c.icon, image: c.image?.url, description: c.description, match: m, hotels: await Hotel.countDocuments({ ...base, ...f }) };
+    return { id: c._id, name: c.name, slug: c.slug, icon: c.icon, image: c.image?.url, description: c.description, match: m, order: c.order, hotels: await Hotel.countDocuments({ ...base, ...f }) };
   }));
+}
+async function propertyTypeList() {
+  const [allCats, countsAgg] = await Promise.all([
+    Category.find({ 'match.field': 'propertyType' }).sort({ order: 1 }).lean(),
+    Hotel.aggregate([{ $match: Hotel.publicFilter() }, { $group: { _id: '$propertyType', hotels: { $sum: 1 } } }]),
+  ]);
+  const catByType = new Map(allCats.map((c) => [c.match?.value, c]));
+  const countByType = new Map(countsAgg.map((row) => [row._id, row.hotels]));
+  return PROPERTY_TYPES
+    .map((type, index) => {
+      const cat = catByType.get(type);
+      if (cat && cat.active === false) return null;
+      return {
+        type,
+        name: cat?.name || type,
+        slug: cat?.slug,
+        icon: cat?.icon,
+        image: cat?.image?.url,
+        description: cat?.description,
+        order: Number.isInteger(cat?.order) ? cat.order : index,
+        hotels: countByType.get(type) || 0,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.order - b.order);
 }
 export const categories = asyncHandler(async (_req, res) => ok(res, await categoryList()));
 export const amenities = asyncHandler(async (_req, res) => ok(res, await Amenity.find({ active: true }).sort({ order: 1 }).select('name slug icon group filterable').lean()));
@@ -43,6 +73,7 @@ const activeOffers = (now) => Coupon.find({
   $and: [
     { $or: [{ validFrom: null }, { validFrom: { $lte: now } }] },
     { $or: [{ validTill: null }, { validTill: { $gte: now } }] },
+    { $or: [{ usageLimit: null }, { usageLimit: { $exists: false } }, { $expr: { $lt: ['$usedCount', '$usageLimit'] } }] },
   ],
 }).select('code title description discountType value maxDiscount minBookingAmount validTill firstBookingOnly weekendOnly').lean();
 export const offers = asyncHandler(async (_req, res) => ok(res, await activeOffers(new Date())));
@@ -60,21 +91,38 @@ export const banners = asyncHandler(async (req, res) => {
 /** Homepage payload contains only currently publishable platform content and public hotel data. */
 export const home = asyncHandler(async (_req, res) => {
   const now = new Date();
-  const [featured, cityList, cats, banners, page, about, reviews, offerList] = await Promise.all([
-    Hotel.find({ ...Hotel.publicFilter(), featured: true }).sort({ featuredOrder: 1, averageRating: -1 }).limit(6).populate('category', 'name slug').populate('amenities', 'name').lean(),
-    City.find({ active: true, popular: true }).sort({ order: 1 }).limit(8).lean(),
+  const [featured, popular, cityList, allActiveCities, cats, propertyTypes, banners, page, about, offerList, settings, counts] = await Promise.all([
+    Hotel.find({ ...Hotel.publicFilter(), featured: true }).sort({ featuredOrder: 1, averageRating: -1 }).limit(8).populate('category', 'name slug').populate('amenities', 'name').lean(),
+    Hotel.find(Hotel.publicFilter()).sort({ featured: -1, featuredOrder: 1, averageRating: -1, totalReviews: -1 }).limit(8).populate('category', 'name slug').populate('amenities', 'name').lean(),
+    City.find({ active: true, popular: true }).sort({ order: 1, name: 1 }).limit(12).lean(),
+    City.find({ active: true }).sort({ order: 1, name: 1 }).lean(),
     categoryList(),
+    propertyTypeList(),
     Banner.find({ active: true, $and: [{ $or: [{ startsAt: null }, { startsAt: { $lte: now } }] }, { $or: [{ endsAt: null }, { endsAt: { $gte: now } }] }] }).sort({ order: 1 }).limit(30).lean(),
     CMSPage.findOne({ slug: 'home', published: true }).lean(),
     CMSPage.findOne({ slug: 'about', published: true }).select('-updatedBy').lean(),
-    Review.find({ status: 'approved', rating: { $gte: 4 } }).sort({ createdAt: -1 }).limit(6).populate('customerId', 'name').lean(),
     activeOffers(now),
+    getSettings(),
+    cityCounts(),
   ]);
-  const counts = await cityCounts();
+
+  const locationMap = new Map();
+  allActiveCities.forEach((c) => {
+    locationMap.set(c.key, { name: c.name, key: c.key, state: c.state, hotels: counts.get(c.key)?.hotels || 0 });
+  });
+  counts.forEach((entry, key) => {
+    if (!locationMap.has(key) && entry.name) {
+      locationMap.set(key, { name: entry.name, key, state: entry.state, hotels: entry.hotels || 0 });
+    }
+  });
+
   ok(res, {
     featuredHotels: featured.map((h) => hotels.hotelCard(h)),
-    destinations: cityList.map((c) => ({ id: c._id, name: c.name, key: c.key, description: c.description, image: c.image?.url, hotels: counts.get(c.key)?.hotels || 0, startingPrice: counts.get(c.key)?.from || null })),
+    popularHotels: popular.map((h) => hotels.hotelCard(h)),
+    destinations: cityList.map((c) => ({ id: c._id, name: c.name, key: c.key, state: c.state, description: c.description, image: c.image?.url, hotels: counts.get(c.key)?.hotels || 0, startingPrice: counts.get(c.key)?.from || null })),
+    locations: [...locationMap.values()].sort((a, b) => b.hotels - a.hotels || a.name.localeCompare(b.name)),
     categories: cats,
+    propertyTypes,
     banners: banners.map((b) => ({
       id: b._id,
       title: b.title,
@@ -90,10 +138,12 @@ export const home = asyncHandler(async (_req, res) => {
       active: b.active,
     })),
     sections: page?.sections || [],
+    heroTitle: page?.heroTitle || '',
+    heroSubtitle: page?.heroSubtitle || '',
     heroIntervalMs: page?.heroIntervalMs || 4500,
     offers: offerList,
     about: about ? { title: about.title, content: about.content, image: about.image?.url ? { url: about.image.url } : undefined, sections: about.sections || [] } : null,
-    testimonials: reviews.map((r) => ({ id: r.id || r._id, name: r.customerId?.name, rating: r.rating, comment: r.comment, verifiedStay: r.verifiedStay })),
+    contact: settings?.contact ? { phone: settings.contact.phone || '', email: settings.contact.email || '', address: settings.contact.address || '' } : null,
   });
 });
 
@@ -103,8 +153,13 @@ export const contact = asyncHandler(async (req, res) => {
   created(res, { received: true, reference: m._id });
 });
 export const newsletter = asyncHandler(async (req, res) => {
-  await ContactMessage.updateOne({ email: req.valid.body.email, subject: 'Newsletter subscription' }, { $setOnInsert: { name: 'Subscriber', email: req.valid.body.email, subject: 'Newsletter subscription', message: 'Subscribe me to the newsletter', ip: req.ip } }, { upsert: true });
-  ok(res, { subscribed: true });
+  const result = await ContactMessage.updateOne(
+    { email: req.valid.body.email, subject: 'Newsletter subscription' },
+    { $setOnInsert: { name: 'Subscriber', email: req.valid.body.email, subject: 'Newsletter subscription', message: 'Subscribe me to the newsletter', ip: req.ip } },
+    { upsert: true },
+  );
+  const alreadySubscribed = Boolean(result.matchedCount > 0 && !result.upsertedCount);
+  ok(res, { subscribed: true, alreadySubscribed });
 });
 
 // ---------- availability (public) ----------
