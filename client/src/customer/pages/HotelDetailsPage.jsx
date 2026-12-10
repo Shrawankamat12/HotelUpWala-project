@@ -65,6 +65,7 @@ export default function HotelDetailPage() {
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState('');
   const [amenitiesExpanded, setAmenitiesExpanded] = useState(false);
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [roomImageIndexes, setRoomImageIndexes] = useState({});
   const [editStay, setEditStay] = useState(false);
   const searchKey = searchParams.toString();
@@ -280,6 +281,11 @@ export default function HotelDetailPage() {
   ]
     .filter((highlight) => typeof highlight === 'string' && highlight.trim())
     .filter((highlight, index, list) => list.findIndex((item) => item.trim().toLowerCase() === highlight.trim().toLowerCase()) === index);
+  const propertyFeatures = [...(hotel.amenities || []).map(nameOf), ...(hotel.facilities || []).map(nameOf)]
+    .filter((feature) => typeof feature === 'string' && feature.trim())
+    .filter((feature, index, list) => list.findIndex((item) => item.trim().toLowerCase() === feature.trim().toLowerCase()) === index);
+  const descriptionText = typeof hotel.description === 'string' ? hotel.description.trim() : '';
+  const descriptionIsLong = descriptionText.length > 320;
   const guestTotals = getRoomGuestTotals(stayForm.roomGuests);
   const datesValid = Boolean(stayForm.checkIn && stayForm.checkOut && stayForm.checkOut > stayForm.checkIn);
   const showStayForm = editStay || !datesValid;
@@ -296,6 +302,16 @@ export default function HotelDetailPage() {
     scrollToSummary();
   };
   const quoteRoomCharges = displayedQuote ? (displayedQuote.roomCharges ?? displayedQuote.subtotal ?? 0) : 0;
+  const arrivalFacts = [
+    hotel.checkInTime && { key: 'check-in', Icon: Clock3, text: `Check-in: ${hotel.checkInTime}` },
+    hotel.checkOutTime && { key: 'check-out', Icon: Clock3, text: `Check-out: ${hotel.checkOutTime}` },
+    hotel.policies?.idRequired && { key: 'id', Icon: ShieldCheck, text: 'Photo identification required' },
+    typeof hotel.policies?.childPolicy === 'string' && hotel.policies.childPolicy.trim() && { key: 'child', Icon: Users, text: hotel.policies.childPolicy.trim() },
+    typeof hotel.policies?.extraBedPolicy === 'string' && hotel.policies.extraBedPolicy.trim() && { key: 'extra-bed', Icon: BedDouble, text: hotel.policies.extraBedPolicy.trim() },
+    hotel.policies?.smokingAllowed === true && { key: 'smoking', Icon: Sparkles, text: 'Smoking allowed' },
+    typeof hotel.policies?.other === 'string' && hotel.policies.other.trim() && { key: 'other', Icon: Check, text: hotel.policies.other.trim() },
+    typeof hotel.cancellationPolicy?.description === 'string' && hotel.cancellationPolicy.description.trim() && { key: 'cancellation', Icon: ShieldCheck, text: hotel.cancellationPolicy.description.trim() },
+  ].filter(Boolean);
 
   return (
     <article className="wrap hd-page">
@@ -392,7 +408,7 @@ export default function HotelDetailPage() {
                     <article id={`room-${roomId}`} className={`hd-room ${selected ? 'is-selected' : ''}`} key={roomId}>
                       <div className="hd-room-media">
                         {roomImages.length > 0
-                          ? <img src={roomImages[imageIndex]} alt={`${room.roomName} at ${hotel.hotelName}, photo ${imageIndex + 1} of ${roomImages.length}`} loading="lazy" />
+                          ? <img src={roomImages[imageIndex]} alt={`${room.roomName} at ${hotel.hotelName}, photo ${imageIndex + 1} of ${roomImages.length}`} loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} />
                           : <div className="hd-room-noimg"><BedDouble size={32} /></div>}
                         {roomImages.length > 1 && (
                           <>
@@ -410,7 +426,7 @@ export default function HotelDetailPage() {
                         </div>
                         {room.roomDescription && <p className="hd-room-desc">{room.roomDescription}</p>}
                         <div className="hd-specs">
-                          {specs.length > 0 && <ul>{specs.map(({ Icon, text }) => <li key={text}><Icon size={15} /> {text}</li>)}</ul>}
+                          {specs.length > 0 && <ul>{specs.map((spec) => <li key={spec.text}><spec.Icon size={15} /> {spec.text}</li>)}</ul>}
                           {roomAmenities.length > 0 && <ul>{roomAmenities.map((amenity) => { const Icon = iconFor(amenity); return <li key={amenity}><Icon size={15} /> {amenity}</li>; })}</ul>}
                         </div>
                         {(room.mealPlan || policyText) && (
@@ -463,7 +479,7 @@ export default function HotelDetailPage() {
             <div className="hd-summary-head"><CalendarDays size={20} /> Booking Summary</div>
             <div className="hd-summary-body">
               <div className="hd-summary-hotel">
-                {images[0] && <img src={images[0]} alt="" />}
+                {images[0] && <img src={images[0]} alt="" onError={(event) => { event.currentTarget.hidden = true; }} />}
                 <div>
                   <strong>{hotel.hotelName}</strong>
                   {hotel.averageRating > 0 && (
@@ -563,14 +579,46 @@ export default function HotelDetailPage() {
       <NearbyPlaces latitude={hotel.latitude} longitude={hotel.longitude} hotelName={hotel.hotelName} />
 
       <div className="detail-after-booking">
-        {hotel.description && <section className="detail-section"><span className="eyebrow">A little about this place</span><h2>Make yourself at home.</h2><p className="detail-description">{hotel.description}</p></section>}
-        {hotel.amenities?.length > 0 && <section className="detail-section"><span className="eyebrow">Thoughtful details</span><h2>What this stay offers</h2><div className="amenity-grid">{(amenitiesExpanded ? hotel.amenities : hotel.amenities.slice(0, 8)).map((amenity) => <span key={amenity.id || amenity.slug || amenity.name}><ShieldCheck size={17} /> {amenity.name || amenity}</span>)}</div>{hotel.amenities.length > 8 && <button className="detail-expand-button" type="button" onClick={() => setAmenitiesExpanded((expanded) => !expanded)}>{amenitiesExpanded ? 'Show fewer amenities' : `Show all ${hotel.amenities.length} amenities`}</button>}</section>}
-        {(hotel.cancellationPolicy?.description || hotel.policies?.childPolicy || typeof hotel.policies?.petsAllowed === 'boolean' || typeof hotel.policies?.smokingAllowed === 'boolean') && <section className="detail-section"><span className="eyebrow">The little details</span><h2>Before you arrive</h2><div className="check-times">
-          {hotel.cancellationPolicy?.description && <p><ShieldCheck size={17} /> {hotel.cancellationPolicy.description}</p>}
-          {hotel.policies?.childPolicy && <p>{hotel.policies.childPolicy}</p>}
-          {typeof hotel.policies?.petsAllowed === 'boolean' && <p>{hotel.policies.petsAllowed ? 'Pets allowed' : 'Pets not allowed'}</p>}
-          {typeof hotel.policies?.smokingAllowed === 'boolean' && <p>{hotel.policies.smokingAllowed ? 'Smoking allowed' : 'Non-smoking property'}</p>}
-        </div></section>}
+        {descriptionText && (
+          <section className="detail-section">
+            <span className="eyebrow">A little about this place</span>
+            <h2>About this property</h2>
+            <p className={`detail-description ${descriptionIsLong && !descriptionExpanded ? 'is-clamped' : ''}`}>
+              {descriptionIsLong && !descriptionExpanded ? `${descriptionText.slice(0, 320).trim()}…` : descriptionText}
+            </p>
+            {descriptionIsLong && (
+              <button className="detail-expand-button" type="button" aria-expanded={descriptionExpanded} onClick={() => setDescriptionExpanded((expanded) => !expanded)}>
+                {descriptionExpanded ? 'Show less' : 'Read more'}
+              </button>
+            )}
+          </section>
+        )}
+        {propertyFeatures.length > 0 && (
+          <section className="detail-section">
+            <span className="eyebrow">Thoughtful details</span>
+            <h2>What this stay offers</h2>
+            <div className="amenity-grid">
+              {(amenitiesExpanded ? propertyFeatures : propertyFeatures.slice(0, 8)).map((feature) => {
+                const FeatureIcon = iconFor(feature);
+                return <span key={feature}><FeatureIcon size={17} /> {feature}</span>;
+              })}
+            </div>
+            {propertyFeatures.length > 8 && (
+              <button className="detail-expand-button" type="button" aria-expanded={amenitiesExpanded} onClick={() => setAmenitiesExpanded((expanded) => !expanded)}>
+                {amenitiesExpanded ? 'Show fewer amenities' : `Show all ${propertyFeatures.length} amenities`}
+              </button>
+            )}
+          </section>
+        )}
+        {arrivalFacts.length > 0 && (
+          <section className="detail-section">
+            <span className="eyebrow">The little details</span>
+            <h2>Before you arrive</h2>
+            <div className="check-times">
+              {arrivalFacts.map((fact) => <p key={fact.key}><fact.Icon size={17} /> {fact.text}</p>)}
+            </div>
+          </section>
+        )}
         {reviews.length > 0 && <section className="detail-section"><span className="eyebrow">Words from guests</span><h2>Reviews</h2><div className="review-grid">
           {reviews.map((review) => <article className="review-card" key={review.id}><StarRating count={review.rating} />{review.title && <h3>{review.title}</h3>}<p>{review.comment}</p>{(review.author?.name || review.verifiedStay) && <small>{review.author?.name || ''}{review.author?.name && review.verifiedStay ? ' · ' : ''}{review.verifiedStay ? 'Verified stay' : ''}</small>}</article>)}
         </div></section>}

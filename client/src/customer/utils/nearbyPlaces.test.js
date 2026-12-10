@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { haversineKm, categoryForTags, formatDistance, normalizeNearbyElements } from './nearbyPlaces.js';
+import {
+  haversineKm,
+  categoryForTags,
+  formatDistance,
+  normalizeNearbyElements,
+  extractNearbyImageRefs,
+  extractP18Claims,
+  extractCommonsFileName,
+} from './nearbyPlaces.js';
 
 describe('nearby places utilities', () => {
   it('calculates Haversine distance and applies a strict boundary', () => {
@@ -35,5 +43,34 @@ describe('nearby places utilities', () => {
     expect(places).toHaveLength(1);
     expect(places[0]).toMatchObject({ id: 'node-4', name: 'City Hospital', category: 'attractions' });
     expect(places[0].distance).toBeGreaterThan(0);
+  });
+
+  it('maps only verified HTTPS, Commons file, and exact Wikidata image references', () => {
+    expect(extractNearbyImageRefs({
+      image: 'https://commons.wikimedia.org/wiki/Special:Redirect/file/Place.jpg',
+      wikimedia_commons: 'File:Place hall.jpg',
+      wikidata: 'q42',
+    })).toMatchObject({
+      wikidata: 'Q42',
+      commons: {
+        attributionUrl: 'https://commons.wikimedia.org/wiki/File:Place_hall.jpg',
+      },
+    });
+    expect(extractNearbyImageRefs({ image: 'http://example.com/place.jpg', wikidata: 'Place name' })).toEqual({});
+    expect(extractCommonsFileName('Category:Places')).toBe('');
+  });
+
+  it('extracts P18 values and creates Commons thumbnail attribution helpers', () => {
+    const resolved = extractP18Claims({
+      entities: {
+        Q42: {
+          claims: {
+            P18: [{ mainsnak: { datavalue: { value: 'Douglas Adams.jpg' } } }],
+          },
+        },
+      },
+    });
+    expect(resolved.Q42.url).toContain('Special:Redirect/file/Douglas_Adams.jpg');
+    expect(resolved.Q42.attributionUrl).toContain('File:Douglas_Adams.jpg');
   });
 });

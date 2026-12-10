@@ -2,11 +2,23 @@ import Razorpay from 'razorpay';
 import env from '../../../config/env.js';
 import { hmacSha256, timingSafeEqualStr } from '../../../utils/crypto.js';
 import ApiError from '../../../utils/ApiError.js';
+import { logPaymentGatewayFailure, logPaymentGatewayInitialization } from '../paymentDiagnostics.js';
 
 let client = null;
 const sdk = () => {
-  if (!env.razorpayConfigured) throw ApiError.unavailable('Online payments are not configured on this server (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET)', 'PAYMENT_NOT_CONFIGURED');
-  client ||= new Razorpay({ key_id: env.RAZORPAY_KEY_ID, key_secret: env.RAZORPAY_KEY_SECRET });
+  if (!env.razorpayConfigured) {
+    logPaymentGatewayFailure('initialize', 'razorpay', new Error('Razorpay credentials are not configured'));
+    throw ApiError.unavailable('Online payments are not configured on this server (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET)', 'PAYMENT_NOT_CONFIGURED');
+  }
+  if (!client) {
+    try {
+      client = new Razorpay({ key_id: env.RAZORPAY_KEY_ID, key_secret: env.RAZORPAY_KEY_SECRET });
+      logPaymentGatewayInitialization(env.RAZORPAY_KEY_ID.startsWith('rzp_live_') ? 'live' : 'test_or_unknown');
+    } catch (error) {
+      logPaymentGatewayFailure('initialize', 'razorpay', error);
+      throw ApiError.unavailable('Online payment gateway could not be initialized.', 'GATEWAY_INITIALIZATION_FAILED');
+    }
+  }
   return client;
 };
 

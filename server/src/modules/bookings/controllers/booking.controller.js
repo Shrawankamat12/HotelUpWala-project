@@ -9,6 +9,7 @@ import { getPagination } from '../../../utils/pagination.js';
 import { todayIST } from '../../../utils/dates.js';
 import { idempotencyHeader } from '../validators/booking.validator.js';
 import { audit } from '../../audit/services/audit.service.js';
+import { logPaymentSetupFailure } from '../../payments/paymentDiagnostics.js';
 
 /** Object-level authorisation: a customer only ever loads bookings through their own id. */
 const mine = async (req, id) => {
@@ -33,7 +34,9 @@ export const create = asyncHandler(async (req, res) => {
   let order = null;
   try { order = await pay.createOrderForBooking(booking); } catch (e) {
     if (!duplicate) await svc.cancelBooking(booking._id, { user: req.user, mode: 'customer' }, { reason: 'Payment could not be initiated' }).catch(() => {});
-    throw e.isOperational ? e : ApiError.unavailable('Payment gateway is unavailable. Please try again shortly.', 'GATEWAY_ERROR');
+    if (e.isOperational) throw e;
+    logPaymentSetupFailure('booking_create', e);
+    throw new ApiError(500, 'Payment could not be initialized. Please try again.', 'PAYMENT_SETUP_FAILED');
   }
   (duplicate ? ok : created)(res, { booking: customerBookingView(booking), payment: order, quote: q, duplicate });
 });

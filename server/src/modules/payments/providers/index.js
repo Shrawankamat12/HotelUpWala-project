@@ -3,8 +3,17 @@ import { razorpay } from './razorpay.js';
 import { mock, MOCK_SECRET } from './mock.js';
 import { hmacSha256, timingSafeEqualStr } from '../../../utils/crypto.js';
 import ApiError from '../../../utils/ApiError.js';
+import { logPaymentGatewaySelection } from '../paymentDiagnostics.js';
 
-export const getGateway = () => (env.PAYMENT_PROVIDER === 'mock' ? mock : razorpay);
+let selectedProviderLogged = false;
+export const getGateway = () => {
+  const gateway = env.PAYMENT_PROVIDER === 'mock' ? mock : razorpay;
+  if (!selectedProviderLogged) {
+    logPaymentGatewaySelection(gateway.name);
+    selectedProviderLogged = true;
+  }
+  return gateway;
+};
 
 /** Webhook authenticity: HMAC-SHA256 of the EXACT raw request body with the webhook secret (X-Razorpay-Signature). */
 export function verifyWebhookSignature(rawBody, signature) {

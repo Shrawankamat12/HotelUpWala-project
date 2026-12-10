@@ -9,6 +9,7 @@ import { markRefundProcessed, markRefundFailed } from './refund.service.js';
 import { BOOKING_STATUS as S, PAYMENT_TXN_STATUS as P } from '../../../constants/index.js';
 import { notifyAdmins, notify } from '../../notifications/services/notification.service.js';
 import logger from '../../../config/logger.js';
+import { logPaymentGatewayFailure } from '../paymentDiagnostics.js';
 
 const publicOrder = (payment, booking, gw) => ({
   paymentId: payment._id, orderId: payment.gatewayOrderId, amount: payment.amountPaise, amountRupees: payment.amount, currency: payment.currency,
@@ -28,7 +29,14 @@ export async function createOrderForBooking(booking) {
     }
     return publicOrder(existing, booking, gw);
   }
-  const order = await gw.createOrder({ amountPaise: toPaise(booking.totalAmount), currency: 'INR', receipt: booking.bookingNumber, notes: { bookingId: String(booking._id), bookingNumber: booking.bookingNumber } });
+  let order;
+  try {
+    order = await gw.createOrder({ amountPaise: toPaise(booking.totalAmount), currency: 'INR', receipt: booking.bookingNumber, notes: { bookingId: String(booking._id), bookingNumber: booking.bookingNumber } });
+  } catch (error) {
+    logPaymentGatewayFailure('create_order', gw.name, error);
+    if (error?.isOperational) throw error;
+    throw ApiError.unavailable('Payment gateway is unavailable. Please try again shortly.', 'GATEWAY_ERROR');
+  }
   const payment = await Payment.create({ bookingId: booking._id, customerId: booking.customerId, gateway: gw.name, gatewayOrderId: order.id, amount: booking.totalAmount, amountPaise: toPaise(booking.totalAmount), currency: 'INR', status: P.CREATED, idempotencyKey: `order:${booking._id}:${order.id}` });
   return publicOrder(payment, booking, gw);
 }
