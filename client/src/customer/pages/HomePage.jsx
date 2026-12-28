@@ -131,6 +131,14 @@ function offerTerms(offer) {
   return terms;
 }
 
+// Calendar days until the offer ends; null when it is more than a week away.
+function offerDaysLeft(offer) {
+  if (!offer?.validTill) return null;
+  const end = new Date(offer.validTill).setHours(0, 0, 0, 0);
+  const days = Math.round((end - new Date().setHours(0, 0, 0, 0)) / 86400000);
+  return days >= 0 && days <= 7 ? days : null;
+}
+
 function SafeAction({ href, children, className }) {
   const destination = typeof href === 'string' && href.trim() ? href.trim() : '/hotels';
   if (/^https?:\/\//i.test(destination)) {
@@ -576,33 +584,44 @@ export default function HomePage() {
             {offers.slice(0, 3).map((offer) => {
               const terms = offerTerms(offer);
               const code = offer.code;
+              const daysLeft = offerDaysLeft(offer);
+              const copied = copiedCode === code;
+              const [amount, ...rest] = offerBadge(offer).split(' ');
               return (
-                <article className="huw-offer-card" key={code || offer.id}>
-                  <div className="huw-offer-badge-row">
-                    <span className="huw-offer-badge">{offerBadge(offer)}</span>
-                    {offer.weekendOnly && <span className="huw-offer-tag">Weekend Special</span>}
+                <article className={`huw-offer-card ${daysLeft !== null ? 'is-ending' : ''}`} key={code || offer.id}>
+                  <div className="huw-offer-top">
+                    <div className="huw-offer-value-row">
+                      <p className="huw-offer-value"><strong>{amount}</strong> {rest.join(' ')}</p>
+                      {daysLeft !== null && (
+                        <span className="huw-offer-urgency">
+                          {daysLeft === 0 ? 'Ends today' : `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left`}
+                        </span>
+                      )}
+                    </div>
+                    <h3>{offer.title || code}</h3>
+                    {offer.description && <p>{offer.description}</p>}
+                    {terms.length > 0 && (
+                      <ul className="huw-offer-terms">
+                        {terms.map((term) => <li key={term}>{term}</li>)}
+                      </ul>
+                    )}
                   </div>
-                  <h3>{offer.title || code}</h3>
-                  {offer.description && <p>{offer.description}</p>}
-                  {terms.length > 0 && (
-                    <ul className="huw-offer-terms">
-                      {terms.map((term) => <li key={term}>{term}</li>)}
-                    </ul>
-                  )}
                   <div className="huw-offer-actions">
                     {code && (
                       <button
                         type="button"
-                        className={`offer-code ${copiedCode === code ? 'copied' : ''}`}
+                        className={`huw-coupon ${copied ? 'copied' : ''}`}
                         onClick={() => copyCode(code)}
                         aria-label={`Copy code ${code}`}
                       >
-                        <span>{code}</span>
-                        {copiedCode === code ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy</>}
+                        <span className="huw-coupon-code">{code}</span>
+                        <span className="huw-coupon-action">
+                          {copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy</>}
+                        </span>
                       </button>
                     )}
-                    <Link className="huw-offer-view-btn" to="/offers">
-                      View Offers <ArrowRight size={14} />
+                    <Link className="huw-offer-view-btn" to="/hotels">
+                      Find hotels <ArrowRight size={14} />
                     </Link>
                   </div>
                 </article>
