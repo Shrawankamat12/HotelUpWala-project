@@ -13,6 +13,15 @@ const kycDocSchema = new mongoose.Schema({
   remarks: String,
   uploadedAt: { type: Date, default: Date.now },
 });
+const profileChangeRequestSchema = new mongoose.Schema({
+  changes: { type: mongoose.Schema.Types.Mixed, required: true },
+  status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
+  submittedAt: { type: Date, default: Date.now },
+  submittedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  reviewedAt: Date,
+  reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  rejectionReason: String,
+});
 
 const vendorSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
@@ -25,6 +34,7 @@ const vendorSchema = new mongoose.Schema({
     city: { type: String, trim: true }, state: { type: String, trim: true },
     postalCode: { type: String, trim: true }, country: { type: String, default: 'India' },
   },
+  profileChangeRequests: { type: [profileChangeRequestSchema], default: [] },
   about: { type: String, maxlength: 1500 },
   logo: { url: String, publicId: String },
   GSTIN: { type: String, uppercase: true, trim: true, match: /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/ },

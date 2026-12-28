@@ -46,6 +46,18 @@ describe('Vendor onboarding, KYC and approval workflow', () => {
     expect(bank.body.data.accountNumber).toBe('123456789012');
     expect(await M.AuditLog.countDocuments({ action: { $in: ['vendor.approve', 'vendor.bank.view'] } })).toBe(2);
 
+    const profileRequest = await api().patch('/api/v1/vendor/profile').set(bearer(v.token))
+      .send({ ownerName: 'Updated Business Owner', businessAddress: { city: 'New Business City' } });
+    expect(profileRequest.status).toBe(200);
+    let updatedVendor = await M.Vendor.findById(v.vendor._id);
+    expect(updatedVendor.ownerName).not.toBe('Updated Business Owner');
+    expect(updatedVendor.profileChangeRequests[0].status).toBe('pending');
+    const approvedProfileRequest = await api().post(`/api/v1/admin/vendors/${v.vendor._id}/profile-change-requests/${updatedVendor.profileChangeRequests[0]._id}/approve`).set(bearer(a.token));
+    expect(approvedProfileRequest.status).toBe(200);
+    updatedVendor = await M.Vendor.findById(v.vendor._id);
+    expect(updatedVendor.ownerName).toBe('Updated Business Owner');
+    expect(updatedVendor.businessAddress.city).toBe('New Business City');
+
     const created = await api().post('/api/v1/vendor/hotels').set(bearer(v.token)).send(body);
     expect(created.status).toBe(201); expect(created.body.data.approvalStatus).toBe('draft');
   });
@@ -144,7 +156,7 @@ describe('Property approval workflow and public visibility', () => {
   it('vendor submit-for-approval validates completeness, then admin approves', async () => {
     const v = await makeVendor(); const a = await makeAdmin();
     const cat = await ensureCategory('Luxury');
-    const h = (await api().post('/api/v1/vendor/hotels').set(bearer(v.token)).send({ hotelName: 'Lakeview Inn', category: String(cat._id), address: { line1: '5 Lake Rd' }, city: 'Udaipur', state: 'Rajasthan', starRating: 4, description: 'A very comfortable lakeside property with great views and warm hospitality for families.', latitude: 24.5, longitude: 73.7 })).body.data;
+    const h = (await api().post('/api/v1/vendor/hotels').set(bearer(v.token)).send({ hotelName: 'Lakeview Inn', category: String(cat._id), address: { line1: '5 Lake Rd' }, city: 'Udaipur', state: 'Rajasthan', starRating: 4, description: 'A very comfortable lakeside property with great views and warm hospitality for families.', latitude: 24.5, longitude: 73.7, privacyPolicyDraft: 'We collect guest details only to manage reservations and support the stay.' })).body.data;
     const early = await api().post(`/api/v1/vendor/hotels/${h._id}/submit`).set(bearer(v.token));
     expect(early.status).toBe(422); expect(early.body.error.details.missing.length).toBe(2);        // images + room
     for (let i = 0; i < 3; i += 1) await api().post(`/api/v1/vendor/hotels/${h._id}/images`).set(bearer(v.token)).attach('images', i % 2 ? png : jpg, { filename: `a${i}.${i % 2 ? 'png' : 'jpg'}`, contentType: i % 2 ? 'image/png' : 'image/jpeg' });
@@ -159,6 +171,94 @@ describe('Property approval workflow and public visibility', () => {
     const seen = await api().get(`/api/v1/vendor/hotels/${h._id}`).set(bearer(v.token));
     expect(seen.body.data.approval.rejectionReason).toBe('Photos are too blurry');                   // vendor sees the reason
     expect((await api().post(`/api/v1/vendor/hotels/${h._id}/submit`).set(bearer(v.token))).status).toBe(200); // resubmit allowed after rejection
+  });
+
+  it('requires an approved hotel policy, locks approved details, and preserves operations with reviewed change requests', async () => {
+    const vendor = await makeVendor();
+    const admin = await makeAdmin();
+    const category = await ensureCategory('Luxury');
+    const policyV1 = 'We use guest contact details to manage bookings and provide services during the stay.';
+    const body = {
+      hotelName: 'Approval House',
+      category: String(category._id),
+      address: { line1: '18 Review Avenue' },
+      city: 'Review City',
+      state: 'Review State',
+      starRating: 4,
+      description: 'A comfortable property with a garden, attentive staff, and convenient transport nearby.',
+      latitude: 19.1,
+      longitude: 72.8,
+      privacyPolicyDraft: policyV1,
+    };
+    const created = await api().post('/api/v1/vendor/hotels').set(bearer(vendor.token)).send(body);
+    expect(created.status).toBe(201);
+    const hotelId = created.body.data._id;
+    const duplicate = await api().post('/api/v1/vendor/hotels').set(bearer(vendor.token)).send(body);
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.error.code).toBe('DUPLICATE_PROPERTY');
+
+    for (let i = 0; i < 3; i += 1) {
+      const upload = await api().post(`/api/v1/vendor/hotels/${hotelId}/images`).set(bearer(vendor.token))
+        .attach('images', png, { filename: `approval-${i}.png`, contentType: 'image/png' });
+      expect(upload.status).toBe(201);
+    }
+    const roomResponse = await api().post(`/api/v1/vendor/hotels/${hotelId}/rooms`).set(bearer(vendor.token))
+      .send({ roomName: 'Garden Room', maxAdults: 2, maxGuests: 3, totalRooms: 4, basePrice: 5000 });
+    expect(roomResponse.status).toBe(201);
+    const roomId = roomResponse.body.data._id;
+    expect((await api().post(`/api/v1/vendor/hotels/${hotelId}/submit`).set(bearer(vendor.token))).status).toBe(200);
+    const policyApprovalRequired = await api().post(`/api/v1/admin/hotels/${hotelId}/approve`).set(bearer(admin.token));
+    expect(policyApprovalRequired.status).toBe(409);
+    expect(policyApprovalRequired.body.error.code).toBe('PRIVACY_POLICY_REVIEW_REQUIRED');
+    expect((await api().post(`/api/v1/admin/hotels/${hotelId}/privacy-policy/1/approve`).set(bearer(admin.token))).status).toBe(200);
+    expect((await api().post(`/api/v1/admin/hotels/${hotelId}/approve`).set(bearer(admin.token))).status).toBe(200);
+
+    const directEdit = await api().patch(`/api/v1/vendor/hotels/${hotelId}`).set(bearer(vendor.token)).send({ hotelName: 'Unreviewed Name' });
+    expect(directEdit.status).toBe(409);
+    expect(directEdit.body.error.code).toBe('PROPERTY_LOCKED');
+    expect((await api().delete(`/api/v1/vendor/hotels/${hotelId}`).set(bearer(vendor.token))).status).toBe(409);
+    expect((await api().patch(`/api/v1/vendor/rooms/${roomId}`).set(bearer(vendor.token)).send({ roomName: 'Unreviewed Room' })).status).toBe(403);
+    expect((await api().patch(`/api/v1/vendor/rooms/${roomId}`).set(bearer(vendor.token)).send({ basePrice: 5400 })).status).toBe(200);
+    const photoRequest = await api().post(`/api/v1/vendor/hotels/${hotelId}/change-requests/images`).set(bearer(vendor.token))
+      .attach('images', png, { filename: 'approved-photo.png', contentType: 'image/png' });
+    expect(photoRequest.status).toBe(201);
+    expect((await api().post(`/api/v1/admin/hotels/${hotelId}/change-requests/${photoRequest.body.data.changeRequest._id}/approve`).set(bearer(admin.token))).status).toBe(200);
+    expect((await api().get(`/api/v1/hotels/${hotelId}`)).body.data.images).toHaveLength(4);
+
+    const policyV2 = 'Guest data is used for reservations, stay support, and statutory obligations, and is retained securely.';
+    const requested = await api().post(`/api/v1/vendor/hotels/${hotelId}/change-requests`).set(bearer(vendor.token))
+      .send({ changes: { hotelName: 'Approval House Updated', privacyPolicy: policyV2 } });
+    expect(requested.status).toBe(201);
+    const requestId = requested.body.data.changeRequest._id;
+    const publicBeforeReview = await api().get(`/api/v1/hotels/${hotelId}`);
+    expect(publicBeforeReview.body.data.hotelName).toBe('Approval House');
+    expect(publicBeforeReview.body.data.privacyPolicy.content).toBe(policyV1);
+
+    const otherVendor = await makeVendor();
+    const { hotel: otherHotel } = await makeHotel(otherVendor.vendor, {
+      extra: { privacyPolicy: { content: 'This is a different hotel policy.', version: 1, approvedAt: new Date() } },
+    });
+    const otherPublic = await api().get(`/api/v1/hotels/${otherHotel._id}`);
+    expect(otherPublic.body.data.privacyPolicy.content).toBe('This is a different hotel policy.');
+    expect(otherPublic.body.data.privacyPolicy.content).not.toBe(publicBeforeReview.body.data.privacyPolicy.content);
+
+    const approvedChange = await api().post(`/api/v1/admin/hotels/${hotelId}/change-requests/${requestId}/approve`).set(bearer(admin.token));
+    expect(approvedChange.status).toBe(200);
+    const publicAfterReview = await api().get(`/api/v1/hotels/${hotelId}`);
+    expect(publicAfterReview.body.data.hotelName).toBe('Approval House Updated');
+    expect(publicAfterReview.body.data.privacyPolicy.content).toBe(policyV2);
+    expect(publicAfterReview.body.data.privacyPolicy.version).toBe(2);
+    const stored = await M.Hotel.findById(hotelId);
+    expect(stored.approvalHistory.map((entry) => entry.status)).toContain('approved');
+    expect(stored.changeRequests[0].status).toBe('approved');
+  });
+
+  it('does not expose a privacy policy for a hotel until an approved version exists', async () => {
+    const vendor = await makeVendor();
+    const { hotel } = await makeHotel(vendor.vendor);
+    const response = await api().get(`/api/v1/hotels/${hotel._id}`);
+    expect(response.status).toBe(200);
+    expect(response.body.data.privacyPolicy).toBeNull();
   });
 });
 

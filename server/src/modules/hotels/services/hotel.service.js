@@ -189,7 +189,11 @@ export async function getHotelDetails(idOrSlug, q) {
     id: h._id, slug: h.slug, hotelName: h.hotelName, description: h.description, highlights: h.highlights, category: h.category, propertyType: h.propertyType,
     address: h.address, city: h.city, state: h.state, country: h.country, postalCode: h.postalCode, latitude: h.latitude, longitude: h.longitude, starRating: h.starRating,
     images: (h.images || []).map((i) => ({ url: i.url, alt: i.alt, isPrimary: i.isPrimary, order: i.order })), amenities: h.amenities, facilities: h.facilities,
-    checkInTime: h.checkInTime, checkOutTime: h.checkOutTime, policies: h.policies, cancellationPolicy: standardPolicy(h.cancellationPolicy), instantBooking: h.instantBooking,
+    checkInTime: h.checkInTime, checkOutTime: h.checkOutTime, policies: h.policies, cancellationPolicy: standardPolicy(h.cancellationPolicy),
+    privacyPolicy: h.privacyPolicy?.content && h.privacyPolicy?.approvedAt
+      ? { content: h.privacyPolicy.content, version: h.privacyPolicy.version, approvedAt: h.privacyPolicy.approvedAt }
+      : null,
+    instantBooking: h.instantBooking,
     coupleFriendly: h.coupleFriendly, featured: h.featured, averageRating: h.averageRating, totalReviews: h.totalReviews, startingPrice: h.startingPrice,
     managedBy: vendorPublic(vendor), rooms: out,
     stay: stay ? { checkIn: q.checkIn, checkOut: q.checkOut, nights: stay.nights, rooms: q.rooms, adults: q.adults, children: q.children, roomGuests: q.roomGuests } : undefined,

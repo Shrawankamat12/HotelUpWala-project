@@ -7,7 +7,12 @@ import { idParam } from '../../../validators/common.js';
 
 const r = Router();
 r.get('/', ...adminGuard('hotels.view'), validate({ query: v.hotelList }), c.list);
+r.get('/change-requests', ...adminGuard('hotels.view'), c.listChangeRequests);
 r.get('/:id', ...adminGuard('hotels.view'), validate({ params: idParam }), c.detail);
+r.patch('/:id', ...adminGuard('hotels.manage'), validate({ params: idParam, body: v.adminHotelUpdate }), c.updateHotel);
+r.post('/:id/privacy-policy/:version/approve', ...adminGuard('hotels.manage'), validate({ params: v.hotelPolicyVersionParams }), c.approvePrivacyPolicy);
+r.post('/:id/privacy-policy/:version/reject', ...adminGuard('hotels.manage'), validate({ params: v.hotelPolicyVersionParams, body: v.reasonBody }), c.rejectPrivacyPolicy);
+r.post('/:id/change-requests/:requestId/:decision', ...adminGuard('hotels.manage'), validate({ params: v.changeRequestParams, body: v.reasonBody.partial().optional() }), c.decideChangeRequest);
 r.post('/:id/approve', ...adminGuard('hotels.manage'), validate({ params: idParam }), c.approve);
 r.post('/:id/reject', ...adminGuard('hotels.manage'), validate({ params: idParam, body: v.reasonBody }), c.reject);
 r.post('/:id/suspend', ...adminGuard('hotels.manage'), validate({ params: idParam, body: v.reasonBody }), c.suspend);

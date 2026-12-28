@@ -142,6 +142,7 @@ export default function HotelDetailPage() {
   const [quoteError, setQuoteError] = useState('');
   const [amenitiesExpanded, setAmenitiesExpanded] = useState(false);
   const [aboutExpanded, setAboutExpanded] = useState(false);
+  const [privacyPolicyExpanded, setPrivacyPolicyExpanded] = useState(false);
   const [roomImageIndexes, setRoomImageIndexes] = useState({});
   const [editStay, setEditStay] = useState(false);
   const searchKey = searchParams.toString();
@@ -418,7 +419,7 @@ export default function HotelDetailPage() {
     textOf(hotel.cancellationPolicy?.description) && {
       key: 'cancellation',
       Icon: ShieldCheck,
-      label: 'Cancellation',
+      label: 'Cancellation & refunds',
       text: textOf(hotel.cancellationPolicy.description),
       tone: hotel.cancellationPolicy.type === 'free' ? 'good' : '',
       wide: true,
@@ -665,7 +666,7 @@ export default function HotelDetailPage() {
             </section>
           )}
 
-          {arrivalFacts.length > 0 && (
+          {hotel && (
             <section className="hd-info scroll-mt-[140px] rounded-[18px] border border-[#e3e8ee] bg-white p-6 shadow-[0_1px_2px_rgba(16,42,67,.04),0_8px_24px_rgba(16,42,67,.06)] max-[640px]:p-4" id="policies" aria-labelledby="hd-policies-title">
               <header className="hd-info-head mb-[18px] flex items-center gap-[14px]">
                 <span className="hd-info-icon grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-gradient-to-br from-[#fff1c9] to-[#ffe29a] text-[#8a5a06]"><BadgeCheck size={20} /></span>
@@ -674,6 +675,27 @@ export default function HotelDetailPage() {
                   <h2 className="m-0 text-[23px] leading-[1.2] text-navy max-[640px]:text-[20px]" id="hd-policies-title">Before you arrive</h2>
                 </div>
               </header>
+              <article className="mb-4 overflow-hidden rounded-[14px] border border-[#e3e8ee] bg-[#f6f8fb]">
+                <h3 className="m-0">
+                  <button
+                    className="flex w-full items-center justify-between gap-3 border-0 bg-transparent px-4 py-3.5 text-left text-[14px] font-bold text-navy focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-navy"
+                    type="button"
+                    aria-expanded={privacyPolicyExpanded}
+                    aria-controls="hotel-privacy-policy-content"
+                    onClick={() => setPrivacyPolicyExpanded((expanded) => !expanded)}
+                  >
+                    <span>Hotel Privacy Policy</span>
+                    <span aria-hidden="true">{privacyPolicyExpanded ? '-' : '+'}</span>
+                  </button>
+                </h3>
+                {privacyPolicyExpanded && (
+                  <div id="hotel-privacy-policy-content" className="border-t border-[#e3e8ee] bg-white px-4 py-3.5">
+                    {hotel.privacyPolicy?.content
+                      ? <p className="m-0 whitespace-pre-wrap break-words text-[13.5px] leading-[1.65] text-navy">{hotel.privacyPolicy.content}</p>
+                      : <p className="m-0 text-[13.5px] leading-[1.55] text-slate-600">This property has not published an approved Privacy Policy yet.</p>}
+                  </div>
+                )}
+              </article>
               <div className="hd-policy-grid grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
                 {arrivalFacts.map(({ key, Icon, label, text, tone, wide }) => (
                   <div key={key} className={`hd-policy flex items-start gap-3 rounded-[14px] border border-[#e3e8ee] bg-[#f6f8fb] p-[14px] ${tone ? `is-${tone}` : ''} ${wide ? 'is-wide col-span-full max-[640px]:col-span-1' : ''}`}>

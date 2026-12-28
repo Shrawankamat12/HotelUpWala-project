@@ -11,7 +11,8 @@ import { decisionEmail } from '../../../templates/email.js';
 import { VENDOR_STATUS, KYC_STATUS } from '../../../constants/index.js';
 
 const summary = (v) => ({ id: v._id, businessName: v.businessName, ownerName: v.ownerName, businessEmail: v.businessEmail, businessMobile: v.businessMobile, city: v.businessAddress?.city,
-  approvalStatus: v.approvalStatus, kycStatus: v.kycStatus, kycSubmittedAt: v.kycSubmittedAt, commission: v.commission, createdAt: v.createdAt });
+  approvalStatus: v.approvalStatus, kycStatus: v.kycStatus, kycSubmittedAt: v.kycSubmittedAt, commission: v.commission,
+  profileChangePending: v.profileChangeRequests?.some((request) => request.status === 'pending') || false, createdAt: v.createdAt });
 
 export const list = asyncHandler(async (req, res) => {
   const { page, limit, q, status, kycStatus } = req.valid.query;
@@ -115,4 +116,37 @@ export const setCommission = asyncHandler(async (req, res) => {
   await v.save();
   await audit(req, { action: 'vendor.commission.set', entityType: 'Vendor', entityId: v._id, before, after: v.commission, summary: `Commission ${mode} ${percent ?? ''}` });
   ok(res, summary(v)); // applies to FUTURE bookings only; existing bookings keep their commission snapshot
+});
+
+export const decideProfileChange = asyncHandler(async (req, res) => {
+  const v = await Vendor.findById(req.valid.params.id);
+  if (!v) throw ApiError.notFound('Vendor not found');
+  const request = v.profileChangeRequests.id(req.valid.params.requestId);
+  if (!request) throw ApiError.notFound('Business profile change request not found');
+  if (request.status !== 'pending') throw ApiError.conflict('This profile change request has already been reviewed', 'INVALID_STATE');
+  const accepted = req.valid.params.decision === 'approve';
+  if (!accepted && !req.valid.body.reason) throw ApiError.badRequest('A reason is required when rejecting changes', 'REASON_REQUIRED');
+  const before = {};
+  const after = {};
+  if (accepted) {
+    for (const [key, value] of Object.entries(request.changes || {})) {
+      before[key] = v[key];
+      if (key === 'businessAddress') v.businessAddress = { ...(v.businessAddress?.toObject?.() || {}), ...value };
+      else v[key] = value;
+      after[key] = v[key];
+    }
+  }
+  request.status = accepted ? 'approved' : 'rejected';
+  request.reviewedAt = new Date();
+  request.reviewedBy = req.user._id;
+  request.rejectionReason = accepted ? undefined : req.valid.body.reason;
+  await v.save();
+  await audit(req, { action: `vendor.profile_change.${request.status}`, entityType: 'Vendor', entityId: v._id, before, after, summary: request.rejectionReason });
+  await notify(v.userId, {
+    type: `vendor_profile_change_${request.status}`,
+    title: `Business profile changes ${request.status}`,
+    message: accepted ? 'Your requested business profile changes were approved.' : `Your requested business profile changes were rejected: ${request.rejectionReason}`,
+    data: { vendorId: v._id },
+  });
+  ok(res, summary(v));
 });

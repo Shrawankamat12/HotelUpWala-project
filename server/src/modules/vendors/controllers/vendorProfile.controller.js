@@ -20,8 +20,22 @@ export const getProfile = asyncHandler(async (req, res) => ok(res, vendorView(re
 export const updateProfile = asyncHandler(async (req, res) => {
   const b = req.valid.body;
   const v = req.vendor;
-  for (const k of ['ownerName', 'businessMobile', 'businessEmail', 'about']) if (b[k] !== undefined) v[k] = b[k];
-  if (b.businessAddress) v.businessAddress = { ...(v.businessAddress?.toObject?.() || {}), ...b.businessAddress };
+  const sensitive = {};
+  for (const key of ['ownerName', 'businessMobile', 'businessEmail', 'businessAddress']) {
+    if (b[key] !== undefined) sensitive[key] = b[key];
+  }
+  if ([VENDOR_STATUS.APPROVED, VENDOR_STATUS.SUSPENDED].includes(v.approvalStatus) && Object.keys(sensitive).length) {
+    if (v.profileChangeRequests.some((request) => request.status === 'pending')) {
+      throw ApiError.conflict('There is already a business profile change awaiting admin review', 'CHANGE_REQUEST_PENDING');
+    }
+    v.profileChangeRequests.push({ changes: sensitive, submittedBy: req.user._id });
+  } else {
+    for (const key of Object.keys(sensitive)) {
+      if (key === 'businessAddress') v.businessAddress = { ...(v.businessAddress?.toObject?.() || {}), ...b.businessAddress };
+      else v[key] = b[key];
+    }
+  }
+  if (b.about !== undefined) v.about = b.about;
   await v.save();
   ok(res, vendorView(v));
 });

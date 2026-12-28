@@ -15,6 +15,9 @@ r.get('/hotels', ...vendorGuard, requireVendorPermission('properties.view'), val
 r.get('/hotels/:id', ...vendorGuard, requireVendorPermission('properties.view'), validate({ params: idParam }), c.getHotel);
 r.post('/hotels', ...approvedVendorGuard, requireVendorPermission('properties.manage'), validate({ body: v.createHotel }), c.createHotel);
 r.patch('/hotels/:id', ...approvedVendorGuard, requireVendorPermission('properties.manage'), validate({ params: idParam, body: v.updateHotel }), c.updateHotel);
+r.post('/hotels/:id/change-requests', ...approvedVendorGuard, requireVendorPermission('properties.manage'), validate({ params: idParam, body: v.hotelChangeRequest }), c.requestHotelChange);
+r.post('/hotels/:id/change-requests/images', ...approvedVendorGuard, requireVendorPermission('properties.manage'), validate({ params: idParam }), ...uploadImages('images', 10), requireFiles, c.requestHotelImageChange);
+r.patch('/hotels/:id/privacy-policy', ...approvedVendorGuard, requireVendorPermission('properties.manage'), validate({ params: idParam, body: v.privacyPolicyResubmission }), c.resubmitPrivacyPolicy);
 r.patch('/hotels/:id/active', ...approvedVendorGuard, requireVendorPermission('properties.manage'), validate({ params: idParam, body: z.object({ active: z.boolean() }) }), c.setActive);
 r.delete('/hotels/:id', ...approvedVendorGuard, requireVendorPermission('properties.manage'), validate({ params: idParam }), c.deleteHotel);
 r.post('/hotels/:id/images', ...approvedVendorGuard, requireVendorPermission('properties.manage'), validate({ params: idParam }), ...uploadImages('images', 10), requireFiles, c.uploadImages);

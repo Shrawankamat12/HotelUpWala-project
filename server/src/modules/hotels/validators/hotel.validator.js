@@ -46,8 +46,23 @@ const hotelBase = {
   contact: z.object({ phone: z.string().trim().max(20), email: c.email, website: z.string().trim().url().max(200) }).partial().optional(),
   instantBooking: z.boolean().optional(), coupleFriendly: z.boolean().optional(),
 };
-export const createHotel = z.object(hotelBase).strict();
-export const updateHotel = z.object(hotelBase).partial().strict();
+export const createHotel = z.object({
+  ...hotelBase,
+  privacyPolicyDraft: z.string().trim().min(20).max(20000).optional(),
+}).strict();
+export const updateHotel = z.object({
+  ...hotelBase,
+  privacyPolicyDraft: z.string().trim().min(20).max(20000).optional(),
+}).partial().strict();
+export const hotelChangeRequest = z.object({
+  changes: z.object({
+    ...Object.fromEntries(Object.entries(hotelBase).map(([key, schema]) => [key, schema.optional()])),
+    privacyPolicy: z.string().trim().min(20).max(20000).optional(),
+  }).strict().refine((changes) => Object.keys(changes).length > 0, 'At least one change is required'),
+}).strict();
+export const privacyPolicyResubmission = z.object({
+  content: z.string().trim().min(20).max(20000),
+}).strict();
 export const hotelListQuery = c.pageQuery.extend({
   status: z.enum(['draft', 'pending', 'approved', 'rejected', 'suspended']).optional(),
   q: c.searchText.optional(),

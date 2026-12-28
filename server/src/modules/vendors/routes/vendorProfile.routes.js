@@ -10,13 +10,13 @@ import { idParam, pageQuery } from '../../../validators/common.js';
 const r = Router();
 r.use(...vendorGuard); // authenticated + role vendor + req.vendor from the token (never from input)
 r.get('/profile', c.getProfile);
-r.patch('/profile', validate({ body: v.vendorProfile }), c.updateProfile);
-r.post('/profile/logo', ...uploadImage('image'), requireFiles, c.uploadLogo);
+r.patch('/profile', requireVendorOwner, validate({ body: v.vendorProfile }), c.updateProfile);
+r.post('/profile/logo', requireVendorOwner, ...uploadImage('image'), requireFiles, c.uploadLogo);
 r.get('/kyc/status', c.kycStatus);
-r.put('/kyc/details', validate({ body: v.kycDetails }), c.saveKycDetails);
-r.post('/kyc/documents', ...uploadDocument('document'), requireFiles, c.addKycDocument);
-r.delete('/kyc/documents/:id', validate({ params: idParam }), c.deleteKycDocument);
-r.post('/kyc/submit', c.submitKyc);
+r.put('/kyc/details', requireVendorOwner, validate({ body: v.kycDetails }), c.saveKycDetails);
+r.post('/kyc/documents', requireVendorOwner, ...uploadDocument('document'), requireFiles, c.addKycDocument);
+r.delete('/kyc/documents/:id', requireVendorOwner, validate({ params: idParam }), c.deleteKycDocument);
+r.post('/kyc/submit', requireVendorOwner, c.submitKyc);
 
 r.get('/staff', ...vendorGuard, requireVendorOwner, validate({ query: pageQuery }), staff.listStaff);
 r.post('/staff', ...vendorGuard, requireVendorOwner, validate({ body: v.staffCreate }), staff.createStaff);

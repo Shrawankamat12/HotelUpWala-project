@@ -13,6 +13,33 @@ const imageSchema = new mongoose.Schema({
   isPrimary: { type: Boolean, default: false },
   order: { type: Number, default: 0 },
 });
+const privacyPolicyVersionSchema = new mongoose.Schema({
+  version: { type: Number, required: true },
+  content: { type: String, required: true, maxlength: 20000 },
+  status: { type: String, enum: ["pending", "approved", "rejected"], default: "pending" },
+  submittedAt: { type: Date, default: Date.now },
+  submittedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+  reviewedAt: Date,
+  reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+  rejectionReason: String,
+  changeRequestId: mongoose.Schema.Types.ObjectId,
+});
+const changeRequestSchema = new mongoose.Schema({
+  changes: { type: mongoose.Schema.Types.Mixed, default: {} },
+  privacyPolicyVersion: Number,
+  status: { type: String, enum: ["pending", "approved", "rejected"], default: "pending" },
+  submittedAt: { type: Date, default: Date.now },
+  submittedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+  reviewedAt: Date,
+  reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+  rejectionReason: String,
+});
+const approvalHistorySchema = new mongoose.Schema({
+  status: { type: String, enum: Object.values(HOTEL_STATUS), required: true },
+  actor: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+  reason: String,
+  changedAt: { type: Date, default: Date.now },
+});
 const ruleSchema = new mongoose.Schema(
   {
     hoursBeforeCheckIn: { type: Number, required: true, min: 0 }, 
@@ -48,6 +75,7 @@ const hotelSchema = new mongoose.Schema(
       minlength: 2,
       maxlength: 150,
     },
+    identityKey: { type: String, select: false },
     slug: { type: String, required: true, unique: true, lowercase: true },
     description: { type: String, maxlength: 5000 },
     highlights: [String],
@@ -108,6 +136,17 @@ const hotelSchema = new mongoose.Schema(
       default: HOTEL_STATUS.DRAFT,
       index: true,
     },
+    privacyPolicyRequired: { type: Boolean, default: false },
+    privacyPolicyDraft: { type: String, maxlength: 20000 },
+    privacyPolicy: {
+      content: { type: String, maxlength: 20000 },
+      version: Number,
+      approvedAt: Date,
+      approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    },
+    privacyPolicyVersions: { type: [privacyPolicyVersionSchema], default: [] },
+    changeRequests: { type: [changeRequestSchema], default: [] },
+    approvalHistory: { type: [approvalHistorySchema], default: [] },
     rejectionReason: String,
     suspensionReason: String,
     submittedAt: Date,
@@ -155,6 +194,7 @@ hotelSchema.index({
 hotelSchema.index({ category: 1 });
 hotelSchema.index({ location: "2dsphere" }, { sparse: true });
 hotelSchema.index({ vendorId: 1, approvalStatus: 1 });
+hotelSchema.index({ identityKey: 1 }, { unique: true, sparse: true });
 
 hotelSchema.pre("validate", async function syncDerived() {
   if (this.city) this.cityKey = this.city.trim().toLowerCase();

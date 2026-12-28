@@ -47,6 +47,8 @@ export const vendorService = {
   getHotel: (id) => vendorApi.get(`/vendor/hotels/${id}`).then((r) => r.data.data),
   createHotel: (payload) => vendorApi.post('/vendor/hotels', payload).then((r) => r.data.data),
   updateHotel: (id, payload) => vendorApi.patch(`/vendor/hotels/${id}`, payload).then((r) => r.data.data),
+  requestHotelChange: (id, changes) => vendorApi.post(`/vendor/hotels/${id}/change-requests`, { changes }).then((r) => r.data.data),
+  resubmitHotelPrivacyPolicy: (id, content) => vendorApi.patch(`/vendor/hotels/${id}/privacy-policy`, { content }).then((r) => r.data.data),
   setHotelActive: (id, active) =>
     vendorApi.patch(`/vendor/hotels/${id}/active`, { active }).then((r) => r.data.data),
   deleteHotel: (id) => vendorApi.delete(`/vendor/hotels/${id}`).then((r) => r.data.data),
@@ -59,6 +61,14 @@ export const vendorService = {
         onUploadProgress,
       })
       .then((r) => r.data.data);
+  },
+  requestHotelImageChange: (id, files, onUploadProgress) => {
+    const fd = new FormData();
+    Array.from(files).forEach((file) => fd.append('images', file));
+    return vendorApi.post(`/vendor/hotels/${id}/change-requests/images`, fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress,
+    }).then((r) => r.data.data);
   },
   arrangeHotelImages: (id, payload) =>
     vendorApi.patch(`/vendor/hotels/${id}/images`, payload).then((r) => r.data.data),

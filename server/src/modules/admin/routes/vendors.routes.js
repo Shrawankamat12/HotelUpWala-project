@@ -16,4 +16,8 @@ r.post('/:id/reject', ...adminGuard('vendors.manage'), validate({ params: idPara
 r.post('/:id/suspend', ...adminGuard('vendors.manage'), validate({ params: idParam, body: v.reasonBody }), c.suspend);
 r.post('/:id/reactivate', ...adminGuard('vendors.manage'), validate({ params: idParam }), c.reactivate);
 r.patch('/:id/commission', ...adminGuard('finance.commission'), validate({ params: idParam, body: v.commissionBody }), c.setCommission);
+r.post('/:id/profile-change-requests/:requestId/:decision', ...adminGuard('vendors.manage'), validate({
+  params: v.profileChangeDecisionParams,
+  body: v.profileChangeDecisionBody.optional(),
+}), c.decideProfileChange);
 export default r;

@@ -1,23 +1,22 @@
 import { istInstant } from '../../../utils/dates.js';
 import { round2 } from '../../../utils/money.js';
+import { CANCELLATION_PRESETS } from '../../../constants/index.js';
 
-/**
- * Platform-wide policy for NEW bookings: free until 24 hours before check-in, then one night's room
- * tariff is charged (also for a no-show). Rooms or hotels marked non-refundable stay non-refundable.
- */
 export function standardPolicy(policy) {
-  if (policy?.type === 'non_refundable') {
-    return {
-      type: 'non_refundable',
-      rules: [{ hoursBeforeCheckIn: 0, refundPercent: 0 }],
-      description: 'Non-refundable booking: cancellation does not give a refund.',
-    };
-  }
+  const type = policy?.type || 'free';
+  const rules = policy?.rules?.length ? policy.rules : (CANCELLATION_PRESETS[type] || CANCELLATION_PRESETS.free);
+  const description = policy?.description || (
+    type === 'non_refundable'
+      ? 'Non-refundable booking: cancellation does not give a refund.'
+      : type === 'free'
+        ? "Free cancellation up to 24 hours before check-in. After that, or for a no-show, one night's room tariff is charged and the rest is refunded."
+        : rules.map((rule) => `${rule.refundPercent}% refund when cancelled at least ${rule.hoursBeforeCheckIn} hours before check-in.`).join(' ')
+  );
   return {
-    type: 'free',
-    rules: [{ hoursBeforeCheckIn: 24, refundPercent: 100 }, { hoursBeforeCheckIn: 0, refundPercent: 0 }],
-    description: "Free cancellation up to 24 hours before check-in. After that, or for a no-show, one night's room tariff is charged and the rest is refunded.",
-    oneNightFee: true,
+    type,
+    rules,
+    description,
+    ...(type === 'free' ? { oneNightFee: true } : {}),
   };
 }
 

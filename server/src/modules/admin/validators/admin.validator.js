@@ -38,6 +38,9 @@ export const kycReviewBody = z
     path: ["remarks"],
   });
 export const docParams = z.object({ id: c.objectId, docId: c.objectId });
+export const profileChangeParams = z.object({ id: c.objectId, requestId: c.objectId });
+export const profileChangeDecisionParams = profileChangeParams.extend({ decision: z.enum(['approve', 'reject']) });
+export const profileChangeDecisionBody = z.object({ reason: z.string().trim().min(5).max(500).optional() }).strict();
 export const commissionBody = z
   .object({
     mode: z.enum(["default", "custom"]),
@@ -54,6 +57,22 @@ export const hotelList = c.pageQuery.extend({
   vendorId: c.objectId.optional(),
   featured: c.boolish.optional(),
   reviewFlag: c.boolish.optional(),
+});
+export const adminHotelUpdate = z.object({
+  hotelName: z.string().trim().min(2).max(150).optional(),
+  description: z.string().trim().max(5000).optional(),
+  city: z.string().trim().min(2).max(80).optional(),
+  state: z.string().trim().min(2).max(80).optional(),
+  starRating: z.coerce.number().int().min(1).max(5).optional(),
+}).strict().refine((body) => Object.keys(body).length > 0, 'At least one field is required');
+export const changeRequestParams = z.object({
+  id: c.objectId,
+  requestId: c.objectId,
+  decision: z.enum(['approve', 'reject']),
+});
+export const hotelPolicyVersionParams = z.object({
+  id: c.objectId,
+  version: z.coerce.number().int().positive(),
 });
 export const featureBody = z.object({ featured: z.boolean(), order: z.number().int().min(0).optional() }).strict();
 export const visibilityBody = z.object({ visible: z.boolean() });

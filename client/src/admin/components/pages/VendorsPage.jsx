@@ -3,6 +3,16 @@ import { adminService } from "../../../services/adminService.js";
 import { reason, statusFilter } from "../utils/adminManagement.js";
 
 export function VendorsPage() {
+  const pendingProfileChange = async (row) => {
+    const vendorId = row._id || row.id;
+    const details = await adminService.getVendor(vendorId);
+    const request = details?.vendor?.profileChangeRequests?.find((item) => item.status === 'pending');
+    if (!request) {
+      window.alert('There is no pending business profile change request.');
+      return null;
+    }
+    return { vendorId, request };
+  };
   const actions = [
     { label: 'View KYC', disabled: (row) => row.kycStatus !== 'submitted' && row.kycStatus !== 'verified', run: async (row) => {
       const vendorId = row._id || row.id;
@@ -26,6 +36,18 @@ export function VendorsPage() {
       window.alert(`Account Holder: ${b.accountHolderName}\nBank: ${b.bankName}${b.branch ? ` (${b.branch})` : ''}\nAccount: ${b.accountNumber}\nIFSC: ${b.ifsc}${b.upiId ? `\nUPI: ${b.upiId}` : ''}${b.pan ? `\nPAN: ${b.pan}` : ''}`);
       return false;
     } },
+    { label: 'Approve profile changes', disabled: (row) => !row.profileChangePending, run: async (row) => {
+      const pending = await pendingProfileChange(row);
+      if (!pending || !window.confirm(`Review and approve these proposed business profile changes?\n\n${JSON.stringify(pending.request.changes, null, 2)}`)) return false;
+      return adminService.decideVendorProfileChange(pending.vendorId, pending.request._id, 'approve');
+    } },
+    { label: 'Reject profile changes', tone: 'danger', disabled: (row) => !row.profileChangePending, run: async (row) => {
+      const pending = await pendingProfileChange(row);
+      if (!pending) return false;
+      window.alert(`Proposed changes:\n\n${JSON.stringify(pending.request.changes, null, 2)}`);
+      const note = reason('Reason for rejecting profile changes');
+      return note ? adminService.decideVendorProfileChange(pending.vendorId, pending.request._id, 'reject', note) : false;
+    } },
     { label: 'Approve', confirm: true, disabled: (row) => !['pending', 'under_review', 'rejected'].includes(row.approvalStatus), run: (row) => adminService.approveVendor(row._id || row.id, row.kycStatus !== 'verified') },
     { label: 'Verify KYC', tone: 'success', confirm: true, disabled: (row) => row.kycStatus !== 'submitted', run: (row) => adminService.reviewVendorKyc(row._id || row.id, { status: 'verified' }) },
     { label: 'Reject KYC', tone: 'danger', confirm: true, disabled: (row) => row.kycStatus !== 'submitted', run: (row) => { const remarks = reason('Reason for rejecting KYC'); return remarks ? adminService.reviewVendorKyc(row._id || row.id, { status: 'rejected', remarks }) : false; } },
@@ -34,5 +56,5 @@ export function VendorsPage() {
     { label: 'Reactivate', confirm: true, disabled: (row) => row.approvalStatus !== 'suspended', run: (row) => adminService.reactivateVendor(row._id || row.id) },
     { label: 'Commission', confirm: true, run: (row) => { const percent = Number(window.prompt('Enter custom commission percent (0–100)')); if (!Number.isFinite(percent) || percent < 0 || percent > 100) return false; return adminService.setVendorCommission(row._id || row.id, { mode: 'custom', percent }); } },
   ];
-  return <AdminResourcePage title="Vendors & KYC" subtitle="Review partner onboarding, verify KYC and manage marketplace access." fetcher={adminService.listVendors} filters={statusFilter(['pending', 'under_review', 'approved', 'suspended', 'rejected'])} columns={[{ key: 'businessName', label: 'Business' }, { key: 'ownerName', label: 'Owner' }, { key: 'businessEmail', label: 'Email' }, { key: 'businessMobile', label: 'Phone' }, { key: 'kycStatus', label: 'KYC status', status: true }, { key: 'approvalStatus', label: 'Status', status: true }, { key: 'createdAt', label: 'Joined', date: true }]} actions={actions} />;
+  return <AdminResourcePage title="Vendors & KYC" subtitle="Review partner onboarding, verify KYC and manage marketplace access." fetcher={adminService.listVendors} filters={statusFilter(['pending', 'under_review', 'approved', 'suspended', 'rejected'])} columns={[{ key: 'businessName', label: 'Business' }, { key: 'ownerName', label: 'Owner' }, { key: 'businessEmail', label: 'Email' }, { key: 'businessMobile', label: 'Phone' }, { key: 'kycStatus', label: 'KYC status', status: true }, { key: 'approvalStatus', label: 'Status', status: true }, { key: 'profileChangePending', label: 'Profile changes', render: (row) => row.profileChangePending ? 'Awaiting review' : '—' }, { key: 'createdAt', label: 'Joined', date: true }]} actions={actions} />;
 }

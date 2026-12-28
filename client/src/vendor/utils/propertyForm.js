@@ -19,6 +19,7 @@ export const initialForm = {
   contactPhone: '',
   contactEmail: '',
   cancellationType: 'free',
+  privacyPolicyDraft: '',
   amenities: [],
   coupleFriendly: false,
   instantBooking: true,
