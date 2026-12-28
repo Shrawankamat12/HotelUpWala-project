@@ -7,6 +7,7 @@ import { round2 } from '../../../utils/money.js';
 import { getSettings } from '../../../services/settingsService.js';
 import { checkAvailability } from '../../inventory/services/inventory.service.js';
 import { distributeRoomGuests } from '../../../utils/roomGuests.js';
+import { standardPolicy } from '../../bookings/services/cancellation.service.js';
 
 /** Validates a stay request and returns normalised dates. */
 export async function parseStay({ checkIn, checkOut }) {
@@ -40,7 +41,7 @@ export function hotelCard(h, extra = {}) {
     image: h.images?.find((i) => i.isPrimary)?.url || h.images?.[0]?.url, images: (h.images || []).slice(0, 3).map((i) => i.url),
     amenities: (h.amenities || []).slice(0, 6).map((a) => (a.name ? a.name : a)),
     facilities: (h.facilities || []).slice(0, 4),
-    averageRating: h.averageRating, totalReviews: h.totalReviews, freeCancellation: h.cancellationPolicy?.type === 'free',
+    averageRating: h.averageRating, totalReviews: h.totalReviews, freeCancellation: h.cancellationPolicy?.type !== 'non_refundable',
     coupleFriendly: h.coupleFriendly, featured: h.featured, startingPrice: h.startingPrice, instantBooking: h.instantBooking,
     latitude: h.latitude, longitude: h.longitude, managedBy: vendorPublic(h.vendor), ...extra,
   };
@@ -85,7 +86,7 @@ export async function searchHotels(q) {
   else if (q.minStars) filter.starRating = { $gte: q.minStars };
   if (q.propertyType?.length) filter.propertyType = { $in: q.propertyType };
   if (q.minRating) filter.averageRating = { $gte: q.minRating };
-  if (q.freeCancellation) filter['cancellationPolicy.type'] = 'free';
+  if (q.freeCancellation) filter['cancellationPolicy.type'] = { $ne: 'non_refundable' };
   if (q.coupleFriendly) filter.coupleFriendly = true;
   if (q.category) Object.assign(filter, await categoryFilter(q.category));
   if (q.amenities?.length) {
@@ -170,7 +171,7 @@ export async function getHotelDetails(idOrSlug, q) {
     const base = {
       id: r._id, roomName: r.roomName, roomDescription: r.roomDescription, bedType: r.bedType, roomSize: r.roomSize, maxAdults: r.maxAdults, maxChildren: r.maxChildren, maxGuests: r.maxGuests,
       baseOccupancy: r.baseOccupancy, mealPlan: r.mealPlan, amenities: r.amenities?.map((a) => a.name), images: r.images?.map((i) => i.url), basePrice: r.basePrice, compareAtPrice: r.compareAtPrice, extraGuestPrice: r.extraGuestPrice,
-      cancellationPolicy: r.cancellationPolicy || h.cancellationPolicy,
+      cancellationPolicy: standardPolicy(r.cancellationPolicy || h.cancellationPolicy),
     };
     if (nights) {
       const fits = roomFits(r, q);
@@ -188,7 +189,7 @@ export async function getHotelDetails(idOrSlug, q) {
     id: h._id, slug: h.slug, hotelName: h.hotelName, description: h.description, highlights: h.highlights, category: h.category, propertyType: h.propertyType,
     address: h.address, city: h.city, state: h.state, country: h.country, postalCode: h.postalCode, latitude: h.latitude, longitude: h.longitude, starRating: h.starRating,
     images: (h.images || []).map((i) => ({ url: i.url, alt: i.alt, isPrimary: i.isPrimary, order: i.order })), amenities: h.amenities, facilities: h.facilities,
-    checkInTime: h.checkInTime, checkOutTime: h.checkOutTime, policies: h.policies, cancellationPolicy: h.cancellationPolicy, instantBooking: h.instantBooking,
+    checkInTime: h.checkInTime, checkOutTime: h.checkOutTime, policies: h.policies, cancellationPolicy: standardPolicy(h.cancellationPolicy), instantBooking: h.instantBooking,
     coupleFriendly: h.coupleFriendly, featured: h.featured, averageRating: h.averageRating, totalReviews: h.totalReviews, startingPrice: h.startingPrice,
     managedBy: vendorPublic(vendor), rooms: out,
     stay: stay ? { checkIn: q.checkIn, checkOut: q.checkOut, nights: stay.nights, rooms: q.rooms, adults: q.adults, children: q.children, roomGuests: q.roomGuests } : undefined,

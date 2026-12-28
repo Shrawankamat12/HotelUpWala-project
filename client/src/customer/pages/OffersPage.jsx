@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { publicApi } from '../../services/publicService.js';
 import { extractError, inr } from '../../utils/format.js';
 import { partitionOffers } from '../utils/offers.js';
+import { customerImageUrl } from '../utils/media.js';
 import ErrorState from '../../components/ui/ErrorState.jsx';
 import { PageLoader } from '../../components/ui/LoadingState.jsx';
 import '../../styles/customer/offers.css';
@@ -103,6 +104,14 @@ function OfferTicket({ offer, featured = false, copiedCode, onCopy }) {
 
 export default function OffersPage() {
   const [offers, setOffers] = useState([]);
+  const [banners, setBanners] = useState([]);
+
+  // Offer and promotion banners from the admin panel. A failure here must not hide the coupons.
+  useEffect(() => {
+    publicApi.banners()
+      .then((list) => setBanners((list || []).filter((banner) => ['offer', 'promo'].includes(banner.placement))))
+      .catch(() => setBanners([]));
+  }, []);
   const [suppressedCount, setSuppressedCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -170,6 +179,26 @@ export default function OffersPage() {
       <section className="wrap of-content">
         {suppressedCount > 0 && offers.length > 0 && (
           <p className="of-note" role="status">Some current offers are unavailable. Please check back soon.</p>
+        )}
+
+        {banners.length > 0 && (
+          <div className="of-banners">
+            {banners.map((banner) => {
+              const image = customerImageUrl(banner.image);
+              const link = banner.linkUrl || '/hotels';
+              return (
+                <article key={banner._id} className="of-banner">
+                  {image && <img src={image} alt="" loading="lazy" />}
+                  <div>
+                    <h2>{banner.title}</h2>
+                    {banner.subtitle && <p>{banner.subtitle}</p>}
+                    {banner.couponCode && <p>Use code <b>{banner.couponCode}</b></p>}
+                    <a href={link}>{banner.buttonText || 'Explore hotels'} <ArrowRight size={15} /></a>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         )}
 
         {offers.length > 0 ? (

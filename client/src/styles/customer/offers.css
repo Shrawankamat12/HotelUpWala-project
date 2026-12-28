@@ -347,3 +347,11 @@
   .of-ticket, .of-steps li, .of-cta { transition: none; }
   .of-ticket:hover, .of-steps li:hover { transform: none; }
 }
+/* Admin offer banners */
+.of-banners { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; margin-bottom: 28px; }
+.of-banner { overflow: hidden; border: 1px solid #e3e8ee; border-radius: 18px; background: #fff; box-shadow: 0 8px 24px rgba(16,42,67,.08); }
+.of-banner img { display: block; width: 100%; aspect-ratio: 16 / 7; object-fit: cover; }
+.of-banner div { padding: 16px 18px; color: #334e68; }
+.of-banner h2 { margin: 0 0 6px; font-size: 20px; color: #102a43; }
+.of-banner p { margin: 0 0 8px; }
+.of-banner a { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: #c07a0d; }

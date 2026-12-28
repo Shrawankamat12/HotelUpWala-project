@@ -1,0 +1,29 @@
+.pol-body { box-sizing: border-box; width: 100%; max-width: 1240px; margin: 0 auto; padding: 36px 16px 80px; color: #334e68; }
+.pol-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+.pol-stat { padding: 22px; border-radius: 18px; background: #fff; border: 1px solid #e3e8ee; border-top: 5px solid; box-shadow: 0 8px 24px rgba(16,42,67,.07); }
+.pol-stat.good { border-top-color: #1f9d55; }
+.pol-stat.warn { border-top-color: #e5a51c; }
+.pol-stat.bad { border-top-color: #c83e3e; }
+.pol-stat strong { display: block; margin-bottom: 6px; font-size: 24px; color: #102a43; }
+.pol-stat span { font-size: 14px; line-height: 1.5; }
+.pol-hint { margin: 14px 0 32px; text-align: center; font-size: 13.5px; color: #6b7c8f; }
+.pol-list { display: grid; gap: 14px; }
+.pol-card { display: flex; gap: 18px; padding: 24px; border-radius: 18px; background: #fff; border: 1px solid #e3e8ee; transition: box-shadow .2s, border-color .2s; }
+.pol-card:hover { border-color: #f5b731; box-shadow: 0 12px 28px rgba(16,42,67,.09); }
+.pol-icon { display: grid; place-items: center; flex: 0 0 auto; width: 46px; height: 46px; border-radius: 14px; background: #fff4d6; color: #a8700a; }
+.pol-card h2 { margin: 0 0 6px; font-size: 19px; color: #102a43; }
+.pol-card p { margin: 0; font-size: 15px; line-height: 1.75; }
+.pol-note { margin-top: 24px; padding: 20px 24px; border-left: 4px solid #f5b731; border-radius: 12px; background: #fff8e6; font-size: 14.5px; line-height: 1.7; }
+.pol-note p { margin: 0 0 8px; }
+.pol-note p:last-child { margin: 0; }
+.pol-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; margin-top: 28px; padding: 28px 30px; border-radius: 22px; background: linear-gradient(135deg, #0b1f33, #1a3a5c); color: #fff; }
+.pol-cta h2 { margin: 0 0 4px; font-size: 22px; color: #fff; }
+.pol-cta p { margin: 0; opacity: .8; }
+.pol-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.pol-btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border: 1.5px solid rgba(255,255,255,.55); border-radius: 999px; color: #fff; font-weight: 700; font-size: 14px; text-decoration: none; }
+.pol-btn.primary { border-color: #f5b731; background: #f5b731; color: #102a43; }
+@media (max-width: 560px) { .pol-card { flex-direction: column; gap: 12px; padding: 20px; } }
+@media (min-width: 900px) {
+  .pol-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .pol-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

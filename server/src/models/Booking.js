@@ -40,7 +40,7 @@ const bookingSchema = new mongoose.Schema({
   taxSnapshot: { ruleDescription: String, perNight: [{ _id: false, date: Date, taxableAmount: Number, ratePercent: Number, amount: Number }], totalTax: Number, platformFeeTax: Number, configVersion: Number },
   couponSnapshot: { couponId: mongoose.Schema.Types.ObjectId, code: String, discountType: String, value: Number, maxDiscount: Number, fundedBy: String, discountAmount: Number },
   commissionSnapshot: { percent: Number, source: String, base: Number, amount: Number, vendorNet: Number },
-  cancellationPolicySnapshot: { type: { type: String }, rules: [{ _id: false, hoursBeforeCheckIn: Number, refundPercent: Number }], description: String, checkInTime: String },
+  cancellationPolicySnapshot: { type: { type: String }, rules: [{ _id: false, hoursBeforeCheckIn: Number, refundPercent: Number }], description: String, checkInTime: String, oneNightFee: Boolean },
   subtotal: { type: Number, required: true }, discount: { type: Number, default: 0 }, taxes: { type: Number, default: 0 },
   platformFee: { type: Number, default: 0 }, totalAmount: { type: Number, required: true },
   paymentStatus: { type: String, enum: Object.values(PAYMENT_STATUS), default: PAYMENT_STATUS.UNPAID },

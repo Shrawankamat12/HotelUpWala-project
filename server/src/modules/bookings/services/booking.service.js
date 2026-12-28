@@ -11,7 +11,7 @@ import { checkAvailability, holdInventory, releaseHold, commitHold, releaseBooke
 import { parseStay, roomFits, findPublicHotel } from '../../hotels/services/hotel.service.js';
 import { computeQuote, commissionFor } from './pricing.service.js';
 import { evaluateCoupon, reserveCoupon, releaseCoupon, markCouponApplied } from '../../coupons/services/coupon.service.js';
-import { computeRefund, hasCheckInPassed } from './cancellation.service.js';
+import { computeRefund, hasCheckInPassed, standardPolicy } from './cancellation.service.js';
 import * as ledger from '../../payouts/services/ledger.service.js';
 import { createRefund, processRefund } from '../../payments/services/refund.service.js';
 import { notify, notifyVendorOwner } from '../../notifications/services/notification.service.js';
@@ -80,7 +80,7 @@ export const publicQuote = (ctx) => {
     nightly: q.nightly.map((n) => ({ date: n.date.toISOString().slice(0, 10), price: n.price, extraGuestCharge: n.extraGuestCharge })),
     roomCharges: q.roomCharges, extraGuests: q.extraGuests, extraGuestCharges: q.extraGuestCharges, subtotal: q.subtotal, discount: q.discount,
     coupon: coupon ? { code: coupon.code, title: coupon.title, discountAmount: q.discount } : null, taxes: q.taxes, platformFee: q.platformFee, totalAmount: q.totalAmount,
-    cancellationPolicy: room.cancellationPolicy?.rules ? room.cancellationPolicy : hotel.cancellationPolicy, holdMinutes: ctx.settings.holdMinutes,
+    cancellationPolicy: standardPolicy(room.cancellationPolicy?.rules ? room.cancellationPolicy : hotel.cancellationPolicy), holdMinutes: ctx.settings.holdMinutes,
   };
 };
 
@@ -105,7 +105,7 @@ export async function createBooking(user, input, idempotencyKey) {
   }
   const ctx = await buildQuote(user, input);
   const { hotel, room, vendor, quote, nights, qty, roomGuests } = ctx;
-  const policy = room.cancellationPolicy?.rules?.length ? room.cancellationPolicy : hotel.cancellationPolicy;
+  const policy = standardPolicy(room.cancellationPolicy?.rules?.length ? room.cancellationPolicy : hotel.cancellationPolicy);
   const guestsIn = input.guests || [];
   if (guestsIn.length > ctx.adults + ctx.children) throw ApiError.badRequest('More guest names than guests', 'INVALID_GUESTS');
   const doc = {
@@ -116,7 +116,7 @@ export async function createBooking(user, input, idempotencyKey) {
     taxSnapshot: quote.tax,
     couponSnapshot: ctx.coupon ? { couponId: ctx.coupon._id, code: ctx.coupon.code, discountType: ctx.coupon.discountType, value: ctx.coupon.value, maxDiscount: ctx.coupon.maxDiscount, fundedBy: ctx.coupon.fundedBy, discountAmount: quote.discount } : undefined,
     commissionSnapshot: quote.commission,
-    cancellationPolicySnapshot: { type: policy.type, rules: policy.rules, description: policy.description, checkInTime: hotel.checkInTime },
+    cancellationPolicySnapshot: { type: policy.type, rules: policy.rules, description: policy.description, oneNightFee: policy.oneNightFee, checkInTime: hotel.checkInTime },
     subtotal: quote.subtotal, discount: quote.discount, taxes: quote.taxes, platformFee: quote.platformFee, totalAmount: quote.totalAmount,
     paymentStatus: PAYMENT_STATUS.UNPAID, bookingStatus: S.PAYMENT_PENDING, inventoryState: 'held', holdExpiresAt: new Date(Date.now() + settings.holdMinutes * 60_000), idempotencyKey: idempotencyKey || undefined,
     vendorApproval: { required: !hotel.instantBooking },
@@ -278,7 +278,8 @@ export async function cancelBooking(bookingId, actor, { reason, overridePercent,
   const now = new Date();
   if (mode === 'customer' && hasCheckInPassed(b0, now)) throw ApiError.conflict('Check-in time has passed; please submit a cancellation request instead', 'CHECKIN_PASSED');
   const full = mode === 'vendor' || fullRefund;
-  const calc = noShow ? { refundPercent: 0, refundAmount: 0, penaltyAmount: b0.totalAmount, hoursBeforeCheckIn: computeRefund(b0, { now }).hoursBeforeCheckIn } : computeRefund(b0, { now, fullRefund: full, overridePercent });
+  // A no-show is marked by the hotel, but it is the guest's fault, so it never counts as a hotel cancellation.
+  const calc = computeRefund(b0, noShow ? { now, noShow } : { now, fullRefund: full, overridePercent });
 
   const result = await runInTransaction(async (session) => {
     const nb = await transition(b0._id, b0.bookingStatus, S.CANCELLED, {
@@ -290,7 +291,7 @@ export async function cancelBooking(bookingId, actor, { reason, overridePercent,
     await ledger.onCancelled(nb, calc.refundPercent, { session });
     let refund = null; let out = nb;
     if (calc.refundAmount > 0) {
-      refund = await createRefund({ booking: nb, amount: calc.refundAmount, percent: calc.refundPercent, reason: reason || `Cancelled by ${mode}`, type: mode === 'vendor' ? 'vendor_rejected' : mode === 'admin' ? 'admin_manual' : 'cancellation', initiatedBy: by._id, session });
+      refund = await createRefund({ booking: nb, amount: calc.refundAmount, percent: calc.refundPercent, reason: reason || `Cancelled by ${mode}`, type: noShow ? 'cancellation' : mode === 'vendor' ? 'vendor_rejected' : mode === 'admin' ? 'admin_manual' : 'cancellation', initiatedBy: by._id, session });
       out = await transition(nb._id, S.CANCELLED, S.REFUND_PENDING, { refundStatus: 'pending' }, { by, reason: 'refund initiated', session });
     }
     return { booking: out, refund };

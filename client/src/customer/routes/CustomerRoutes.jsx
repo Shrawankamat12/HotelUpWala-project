@@ -3,10 +3,13 @@ import AccountPage from '../pages/AccountPage.jsx';
 import AuthPage from '../pages/AuthPage.jsx';
 import { BookingDetailsPage } from '../pages/BookingDetailsPage.jsx';
 import { CancellationPage } from '../pages/CancellationPage.jsx';
+import CancellationPolicyPage from '../pages/CancellationPolicyPage.jsx';
 import { CheckoutPage } from '../pages/CheckoutPage.jsx';
 import AboutPage from '../pages/AboutPage.jsx';
 import ContactPage from '../pages/ContactPage.jsx';
 import ContentPage from '../pages/ContentPage.jsx';
+import FaqPage from '../pages/FaqPage.jsx';
+import TermsPage from '../pages/TermsPage.jsx';
 import HomePage from '../pages/HomePage.jsx';
 import HotelDetailsPage from '../pages/HotelDetailsPage.jsx';
 import OffersPage from '../pages/OffersPage.jsx';
@@ -50,11 +53,11 @@ const CustomerRoutes = [
       { path: 'reset-password', element: <AuthPage mode="reset" /> },
       { path: 'about', element: <AboutPage /> },
       { path: 'contact', element: <ContactPage /> },
-      { path: 'faq', element: <ContentPage type="faq" /> },
+      { path: 'faq', element: <FaqPage /> },
       { path: 'offers', element: <OffersPage /> },
       { path: 'privacy-policy', element: <ContentPage type="privacy-policy" /> },
-      { path: 'terms-conditions', element: <ContentPage type="terms-conditions" /> },
-      { path: 'cancellation-policy', element: <ContentPage type="cancellation-policy" /> },
+      { path: 'terms-conditions', element: <TermsPage /> },
+      { path: 'cancellation-policy', element: <CancellationPolicyPage /> },
       { path: 'account', element: guarded(<AccountPage />) },
       { path: 'checkout', element: guarded(<CheckoutPage />) },
       { path: 'payment/result/:bookingId', element: guarded(<PaymentResultPage />) },

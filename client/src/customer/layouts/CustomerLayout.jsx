@@ -341,16 +341,17 @@ export default function CustomerLayout() {
             <BrandLogo variant="footer" />
             <p>India&apos;s trusted hotel booking platform for corporate and leisure travellers.</p>
             <div className="footer-socials" aria-label="Social media">
-              <a href="https://www.facebook.com" target="_blank" rel="noopener noreferrer" aria-label="Facebook">
+              <a href="https://www.facebook.com/share/1EPvenhLJ2/" target="_blank" rel="noopener noreferrer" aria-label="Facebook">
                 <Facebook size={15} />
               </a>
-              <a href="https://www.instagram.com" target="_blank" rel="noopener noreferrer" aria-label="Instagram">
+              <a href="https://www.instagram.com/hotelupwala" target="_blank" rel="noopener noreferrer" aria-label="Instagram">
                 <Instagram size={15} />
               </a>
+              {/* TODO: replace with the HotelUpWala YouTube channel URL */}
               <a href="https://www.youtube.com" target="_blank" rel="noopener noreferrer" aria-label="YouTube">
                 <Youtube size={15} />
               </a>
-              <a href="https://www.linkedin.com" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn">
+              <a href="https://www.linkedin.com/company/hotelupwala/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn">
                 <Linkedin size={15} />
               </a>
             </div>
