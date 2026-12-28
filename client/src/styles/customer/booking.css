@@ -149,3 +149,19 @@
   color: #fff;
 }
 
+/* Checkout: review your stay */
+.checkout-steps { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; padding: 0; list-style: none; }
+.checkout-steps li { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; padding: 10px; border-bottom: 4px solid #e2e8f0; color: #5b6b7f; font-size: 13px; font-weight: 600; }
+.checkout-steps .done { border-color: #15803d; color: #15803d; }
+.checkout-steps .now { border-color: var(--gold); color: var(--navy); }
+.checkout-page .customer-panel { padding: 26px; }
+.checkout-page .customer-panel p, .checkout-page .customer-form label, .checkout-page .coupon-form > label { font-size: 13px; }
+.checkout-page .customer-form .huw-input { min-height: 46px; font-size: 15px; }
+.checkout-page .customer-form .checkout-cta { align-self: stretch; justify-content: center; min-height: 52px; font-size: 16px; }
+.checkout-page .checkout-assure { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 0; }
+.checkout-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+.checkout-dates div { display: flex; flex-direction: column; gap: 3px; padding: 12px; border-radius: 10px; background: #f1f5f9; }
+.checkout-dates span { color: #5b6b7f; font-size: 12px; }
+.checkout-dates strong { color: var(--navy); font-size: 15px; }
+.checkout-page .customer-panel .checkout-saving { padding: 10px 12px; border-radius: 10px; background: #ecfdf3; color: #146c36; font-weight: 700; }
+.checkout-page .customer-panel .danger-text { margin: 6px 0 0; color: #b7423d; }
