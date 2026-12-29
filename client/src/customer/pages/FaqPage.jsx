@@ -67,7 +67,7 @@ const FAQS = [
   },
   {
     q: 'How can a hotel become a HotelUpWala partner?',
-    a: ['Hotel owners and authorized representatives can contact our team with their property details. Our team will review the information and guide them through the onboarding process.'],
+    a: ['Hotel owners and authorized representatives can register from the Register Your Hotel link on the Partner Login page. Our team will review the information and guide them through the onboarding process.'],
   },
   {
     q: 'What is the vision of HotelUpWala?',

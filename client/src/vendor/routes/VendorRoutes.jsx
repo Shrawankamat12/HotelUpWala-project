@@ -27,8 +27,7 @@ import VendorLayout, { VendorOnlyLayout } from '../layouts/VendorLayout.jsx';
 
 const VendorRoutes = [
   { path: '/vendor/login', element: <VendorAuthPage mode="login" /> },
-  // Self sign-up is off: old links land on the login page.
-  { path: '/vendor/register', element: <Navigate to="/vendor/login" replace /> },
+  { path: '/vendor/register', element: <VendorAuthPage mode="register" /> },
   { path: '/vendor/verify-account', element: <VendorAuthPage mode="verify" /> },
   { path: '/vendor/verify-otp', element: <VendorAuthPage mode="verify" /> },
   { path: '/vendor/forgot-password', element: <VendorAuthPage mode="forgot" /> },

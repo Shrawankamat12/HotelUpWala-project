@@ -628,26 +628,23 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
               </>
             )}
           </form>
+          {/* The register page deliberately has no login link. */}
+          {!register && (
           <div className="vendor-auth-links">
-            {register ? (
-              <>
-                Already a partner?{' '}
-                {vendorPortalUrl ? (
-                  <a href={`${vendorPortalUrl}/vendor/login`}>Sign in</a>
-                ) : (
-                  <Link to="/vendor/login">Sign in</Link>
-                )}
-              </>
-            ) : verify ? (
+            {verify ? (
               <>
                 Already verified? {vendorLoginLink}
               </>
             ) : (
               <>
-                Want to list your hotel? <a href="mailto:support@hotelupwala.com">Contact our team</a>
+                <div className="pa-or" aria-hidden="true">
+                  <span>OR</span>
+                </div>
+                New Partner? <Link to="/vendor/register">Register Your Hotel</Link>
               </>
             )}
           </div>
+          )}
         </div>
       </main>
     </div>
