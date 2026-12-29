@@ -261,7 +261,7 @@ export default function CustomerLayout() {
             <div className="acts">
               <a
                 className="huw-btn partner-btn sm"
-                href={`${VENDOR_PORTAL_URL}/vendor/register`}
+                href={`${VENDOR_PORTAL_URL}/vendor/login`}
                 onClick={() => setMenuOpen(false)}
               >
                 <Building2 size={15} />
@@ -380,8 +380,8 @@ export default function CustomerLayout() {
             <Link to="/contact?subject=Corporate%20Booking">Corporate Booking</Link>
             <Link to="/contact?subject=Group%20Booking">Group Booking</Link>
             <Link to="/contact?subject=Banquet%20Booking">Banquet Booking</Link>
-            <a href={`${VENDOR_PORTAL_URL}/vendor/register`}>Hotel Partner Program</a>
-            <a href={`${VENDOR_PORTAL_URL}/vendor/register`}>List Your Hotel</a>
+            <a href={`${VENDOR_PORTAL_URL}/vendor/login`}>Hotel Partner Program</a>
+            <a href={`${VENDOR_PORTAL_URL}/vendor/login`}>List Your Hotel</a>
           </nav>
 
           <div className="footer-contact" aria-labelledby="footer-contact-heading">

@@ -1,5 +1,6 @@
 import { ArrowRight, CheckCircle2, Handshake, HelpCircle, LifeBuoy, Mail, MapPin, MessageSquare, Phone, Send, Tag, User } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { VENDOR_PORTAL_URL } from '../../utils/constants.js';
 import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { publicApi } from '../../services/publicService.js';
@@ -134,7 +135,7 @@ export default function ContactPage() {
             <h3>Looking for something faster?</h3>
             <Link to="/faq"><HelpCircle size={18} /><span><b>Browse FAQs</b>Quick answers to common questions</span><ArrowRight size={16} /></Link>
             <Link to="/support"><LifeBuoy size={18} /><span><b>Booking support</b>Help with an existing booking</span><ArrowRight size={16} /></Link>
-            <Link to="/vendor/register"><Handshake size={18} /><span><b>List your property</b>Join as a hotel partner</span><ArrowRight size={16} /></Link>
+            <a href={`${VENDOR_PORTAL_URL}/vendor/login`}><Handshake size={18} /><span><b>Hotel partner</b>Sign in to your account</span><ArrowRight size={16} /></a>
           </div>
         </aside>
       </section>

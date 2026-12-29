@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { ProtectedRoute as GuardedRoute } from '../../app/routes/ProtectedRoute.jsx';
 import AccountPage from '../pages/AccountPage.jsx';
 import AuthPage from '../pages/AuthPage.jsx';
@@ -27,12 +28,20 @@ import { AddressesPage } from '../pages/AddressesPage.jsx';
 import VendorAuthPage from '../../vendor/pages/VendorAuthPage.jsx';
 import { VENDOR_PORTAL_URL } from '../../utils/constants.js';
 
+// Self sign-up is off: old registration links go to the partner login page.
+function VendorLoginRedirect() {
+  useEffect(() => {
+    window.location.replace(`${VENDOR_PORTAL_URL}/vendor/login`);
+  }, []);
+  return null;
+}
+
 const guarded = (element) => <GuardedRoute>{element}</GuardedRoute>;
 
 const CustomerRoutes = [
   {
     path: '/vendor/register',
-    element: <VendorAuthPage mode="register" vendorPortalUrl={VENDOR_PORTAL_URL} />,
+    element: <VendorLoginRedirect />,
   },
   {
     path: '/vendor/verify-account',

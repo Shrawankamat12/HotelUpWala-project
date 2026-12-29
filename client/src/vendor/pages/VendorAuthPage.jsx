@@ -644,10 +644,7 @@ export default function VendorAuthPage({ mode, vendorPortalUrl }) {
               </>
             ) : (
               <>
-                <div className="pa-or" aria-hidden="true">
-                  <span>OR</span>
-                </div>
-                New Partner? <Link to="/vendor/register">Register Your Hotel</Link>
+                Want to list your hotel? <a href="mailto:support@hotelupwala.com">Contact our team</a>
               </>
             )}
           </div>

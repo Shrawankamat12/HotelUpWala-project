@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { VENDOR_PORTAL_URL } from '../../utils/constants.js';
 import { Link } from 'react-router-dom';
 import { ChevronDown, HelpCircle, Mail, Search, UserPlus } from 'lucide-react';
 import '../../styles/customer/content-pages.css';
@@ -66,7 +67,7 @@ const FAQS = [
   },
   {
     q: 'How can a hotel become a HotelUpWala partner?',
-    a: ['Hotel owners and authorized representatives can contact our team or submit their property details through the Partner Registration section of our website. Our team will review the information and guide them through the onboarding process.'],
+    a: ['Hotel owners and authorized representatives can contact our team with their property details. Our team will review the information and guide them through the onboarding process.'],
   },
   {
     q: 'What is the vision of HotelUpWala?',
@@ -117,7 +118,7 @@ export default function FaqPage() {
           <p>Whether you are a hotel owner looking to grow your business or a traveller searching for a comfortable stay, we are here to help.</p>
           <div>
             <Link className="faq-btn primary" to="/contact"><Mail size={16} /> Contact us</Link>
-            <Link className="faq-btn" to="/vendor/register"><UserPlus size={16} /> Partner registration</Link>
+            <a className="faq-btn" href={`${VENDOR_PORTAL_URL}/vendor/login`}><UserPlus size={16} /> Partner login</a>
           </div>
           <small>HotelUpWala – Service Ready Hotels. Fair for Partners. Better for Guests.</small>
         </div>

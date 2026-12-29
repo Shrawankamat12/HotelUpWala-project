@@ -5,6 +5,8 @@ import { loginLimiter, otpLimiter, authLimiter } from '../../../middlewares/rate
 import { authController } from '../controllers/auth.controller.js';
 import * as v from '../validators/auth.validator.js';
 import { ROLES } from '../../../constants/index.js';
+import env from '../../../config/env.js';
+import ApiError from '../../../utils/ApiError.js';
 
 /** Builds the auth router for one audience: customer (/auth), vendor (/vendor/auth) or admin (/admin/auth). */
 export function buildAuthRouter(audience) {
@@ -13,6 +15,8 @@ export function buildAuthRouter(audience) {
   const guard = [authenticate, authorize(...(audience === 'vendor' ? [ROLES.VENDOR, ROLES.VENDOR_STAFF] : [audience]))];
   if (audience !== 'admin') { // there is deliberately NO public admin registration
     r.get('/verification-options', c.verificationOptions);
+    const signupOpen = audience !== 'vendor' || env.VENDOR_SIGNUP_ENABLED === 'true' || env.isTest;
+    if (!signupOpen) r.post('/register', (_req, _res, next) => next(ApiError.forbidden('Partner registration is closed. Please contact support@hotelupwala.com.')));
     r.post('/register', authLimiter, validate({ body: audience === 'vendor' ? v.registerVendor : v.registerCustomer }), c.register);
     r.post('/verify-otp', otpLimiter, validate({ body: v.verifyOtp }), c.verifyOtp);
     r.post('/resend-otp', otpLimiter, validate({ body: v.resendOtp }), c.resendOtp);

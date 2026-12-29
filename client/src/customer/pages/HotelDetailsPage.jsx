@@ -499,13 +499,18 @@ export default function HotelDetailPage() {
         {hotel.rooms?.length > 0 && (
           <div className="hd-card hd-categories rounded-[18px] border border-[#e3e8ee] bg-white shadow-[0_1px_2px_rgba(16,42,67,.04),0_8px_24px_rgba(16,42,67,.06)]">
             <h2 className="flex items-center gap-2"><BedDouble size={18} className="text-[#f5b731]" /> Choose Room Category</h2>
-            <div className="hd-category-pills flex flex-wrap gap-2.5" role="group" aria-label="Select a room type">
+            <div className="hd-cat-cards" role="group" aria-label="Select a room type">
               {hotel.rooms.map((room) => {
                 const active = roomIdOf(room) === selectedRoomId;
+                const image = (room.images || []).map(customerImageUrl).find(Boolean);
                 return (
-                  <button type="button" key={roomIdOf(room)} className={`relative inline-flex h-11 items-center gap-2 rounded-full border border-transparent px-5 text-[13.5px] font-medium text-navy max-[640px]:h-10 max-[640px]:px-4 ${active ? 'active bg-navy text-white' : 'bg-[#f6f8fb]'}`} aria-pressed={active} onClick={() => jumpToRoom(roomIdOf(room))}>
-                    <BedDouble size={17} /> {room.roomName}
-                    {active && <span className="hd-pill-check"><Check size={11} strokeWidth={3} /></span>}
+                  <button type="button" key={roomIdOf(room)} className={`hd-cat-card${active ? ' active' : ''}`} aria-pressed={active} onClick={() => jumpToRoom(roomIdOf(room))}>
+                    <span className="hd-cat-photo">
+                      <BedDouble size={28} />
+                      {image && <img src={image} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} />}
+                      {active && <span className="hd-cat-check"><Check size={13} strokeWidth={3} /></span>}
+                    </span>
+                    <span className="hd-cat-name">{room.roomName}</span>
                   </button>
                 );
               })}

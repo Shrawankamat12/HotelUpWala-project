@@ -12,7 +12,7 @@ describe('Admin permission model', () => {
   it('every admin endpoint enforces its own permission; super admin passes; no-permission admin gets nothing', async () => {
     const none = await makeAdmin({ isSuperAdmin: false, permissions: [] }); const sup = await makeAdmin();
     const routes = [['get', '/dashboard'], ['get', '/vendors'], ['get', '/hotels'], ['get', '/customers'], ['get', '/bookings'], ['get', '/payments'], ['get', '/refunds'], ['get', '/payouts'], ['get', '/reports/bookings'], ['get', '/settings'], ['get', '/audit-logs'],
-      ['get', '/categories'], ['get', '/coupons'], ['get', '/cms-pages'], ['get', '/faqs'], ['get', '/banners'], ['get', '/amenities'], ['get', '/cities'], ['get', '/contact-messages'], ['get', '/support/tickets'], ['get', '/reviews'], ['get', '/admins'], ['get', '/permissions']];
+    ['get', '/categories'], ['get', '/coupons'], ['get', '/cms-pages'], ['get', '/faqs'], ['get', '/banners'], ['get', '/amenities'], ['get', '/cities'], ['get', '/contact-messages'], ['get', '/support/tickets'], ['get', '/reviews'], ['get', '/admins'], ['get', '/permissions']];
     for (const [m, p] of routes) {
       expect((await api()[m](`/api/v1/admin${p}`).set(bearer(none.token))).status, p).toBe(403);
       expect((await api()[m](`/api/v1/admin${p}`).set(bearer(sup.token))).status, p).toBe(200);
