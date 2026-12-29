@@ -177,13 +177,26 @@ export async function getHotelDetails(idOrSlug, q) {
       const fits = roomFits(r, q);
       const a = fits ? await checkAvailability(r._id, nights, q.rooms) : { available: false, rows: [], minAvailable: 0, soldOutDates: [] };
       const roomCharges = a.available ? round2(a.rows.reduce((s, x) => s + x.price, 0) * q.rooms) : null;
+      const minNights = Math.max(1, ...a.rows.map((x) => x.minNights || 1));
       Object.assign(base, {
-        fitsParty: fits, available: fits && a.available, roomsLeft: a.available ? a.minAvailable : 0,
+        minNights, fitsParty: fits, available: fits && a.available && minNights <= nights.length, roomsLeft: a.available ? a.minAvailable : 0,
         nights: nights.length, pricePerNight: roomCharges ? round2(roomCharges / q.rooms / nights.length) : null, roomChargesForStay: roomCharges,
       });
     }
     return base;
   }));
+  const [similar, ratings] = await Promise.all([
+    Hotel.find({ ...Hotel.publicFilter(), cityKey: h.cityKey, _id: { $ne: h._id } })
+      .sort({ featured: -1, averageRating: -1 }).limit(4)
+      .populate('category', 'name slug').populate('amenities', 'name').lean(),
+    // $avg skips missing values, so a category nobody rated comes back null.
+    Review.aggregate([
+      { $match: { hotelId: h._id, status: 'approved', seed: { $ne: true } } },
+      { $group: { _id: null, cleanliness: { $avg: '$subRatings.cleanliness' }, service: { $avg: '$subRatings.service' }, location: { $avg: '$subRatings.location' }, value: { $avg: '$subRatings.value' } } },
+    ]),
+  ]);
+  const categoryRatings = Object.fromEntries(Object.entries(ratings[0] || {})
+    .filter(([key, v]) => key !== '_id' && typeof v === 'number').map(([key, v]) => [key, Math.round(v * 10) / 10]));
   // Explicit whitelist: nothing internal (contact details, review flags, vendor ids, seed markers) can leak by accident.
   return {
     id: h._id, slug: h.slug, hotelName: h.hotelName, description: h.description, highlights: h.highlights, category: h.category, propertyType: h.propertyType,
@@ -196,12 +209,13 @@ export async function getHotelDetails(idOrSlug, q) {
     instantBooking: h.instantBooking,
     coupleFriendly: h.coupleFriendly, featured: h.featured, averageRating: h.averageRating, totalReviews: h.totalReviews, startingPrice: h.startingPrice,
     managedBy: vendorPublic(vendor), rooms: out,
+    categoryRatings, similarHotels: similar.map((x) => hotelCard(x)),
     stay: stay ? { checkIn: q.checkIn, checkOut: q.checkOut, nights: stay.nights, rooms: q.rooms, adults: q.adults, children: q.children, roomGuests: q.roomGuests } : undefined,
   };
 }
 
 export async function listHotelReviews(hotelId, { page, limit }) {
-  const filter = { hotelId, status: 'approved' };
+  const filter = { hotelId, status: 'approved', seed: { $ne: true } };
   const [items, total] = await Promise.all([
     Review.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).populate('customerId', 'name profileImage').lean(),
     Review.countDocuments(filter),

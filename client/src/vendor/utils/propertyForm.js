@@ -1,4 +1,3 @@
-
 export const initialForm = {
   hotelName: '',
   category: '',
@@ -23,4 +22,11 @@ export const initialForm = {
   amenities: [],
   coupleFriendly: false,
   instantBooking: true,
+  facilitiesText: '',
+  idRequired: true,
+  petsAllowed: false,
+  smokingAllowed: false,
+  childPolicy: '',
+  extraBedPolicy: '',
+  otherRulesText: '',
 };

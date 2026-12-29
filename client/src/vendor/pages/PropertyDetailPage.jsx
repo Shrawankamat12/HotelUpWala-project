@@ -60,6 +60,16 @@ export function PropertyDetailPage() {
     }
   };
 
+  const setCategory = async (imageId, category) => {
+    try {
+      await vendorService.arrangeHotelImages(hotelId, { categories: { [imageId]: category } });
+      toast.success('Photo category saved.');
+      state.reload();
+    } catch (error) {
+      toast.error(extractError(error));
+    }
+  };
+
   const setPrimary = async (imageId) => {
     setBusy(true);
     try {
@@ -228,6 +238,12 @@ export function PropertyDetailPage() {
                       alt={img.alt || hotel.hotelName}
                       style={{ width: '100%', height: 120, objectFit: 'cover' }}
                     />
+                    {listingEditable && (
+                      <select aria-label="Photo category" value={img.category || ''} onChange={(event) => setCategory(imgId, event.target.value)} style={{ margin: '8px 8px 0', width: 'calc(100% - 16px)', textTransform: 'capitalize' }}>
+                        <option value="" disabled>Choose category</option>
+                        {['exterior', 'rooms', 'bathroom', 'dining', 'amenities', 'lobby', 'surroundings', 'other'].map((c) => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    )}
                     <div style={{ padding: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                       {img.isPrimary ? (
                         <span className="v-pill confirmed" style={{ fontSize: 10 }}>

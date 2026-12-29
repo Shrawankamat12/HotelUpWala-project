@@ -76,6 +76,13 @@ export function PropertyFormPage() {
               : [],
             coupleFriendly: Boolean(hotel.coupleFriendly),
             instantBooking: hotel.instantBooking !== false,
+            facilitiesText: (hotel.facilities || []).join('\n'),
+            idRequired: hotel.policies?.idRequired !== false,
+            petsAllowed: Boolean(hotel.policies?.petsAllowed),
+            smokingAllowed: Boolean(hotel.policies?.smokingAllowed),
+            childPolicy: hotel.policies?.childPolicy || '',
+            extraBedPolicy: hotel.policies?.extraBedPolicy || '',
+            otherRulesText: (hotel.policies?.other || []).join('\n'),
           });
         })
         .catch((error) => {
@@ -120,7 +127,17 @@ export function PropertyFormPage() {
       .map((s) => s.trim())
       .filter(Boolean)
       .slice(0, 10);
+    const lines = (text, max) => text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).slice(0, max);
     const payload = {
+      facilities: lines(form.facilitiesText, 40),
+      policies: {
+        idRequired: form.idRequired,
+        petsAllowed: form.petsAllowed,
+        smokingAllowed: form.smokingAllowed,
+        childPolicy: form.childPolicy.trim(),
+        extraBedPolicy: form.extraBedPolicy.trim(),
+        other: lines(form.otherRulesText, 15),
+      },
       hotelName: form.hotelName.trim(),
       category: form.category,
       propertyType: form.propertyType,
@@ -388,6 +405,16 @@ export function PropertyFormPage() {
                 />{' '}
                 Enable instant booking
               </label>
+              <Field label="Facilities and services (one per line)" value={form.facilitiesText} onChange={set('facilitiesText')} rows={4} className="full" hint="Up to 40, 100 characters each." />
+              {[['idRequired', 'Photo ID required at check-in'], ['petsAllowed', 'Pets allowed'], ['smokingAllowed', 'Smoking allowed']].map(([key, label]) => (
+                <label key={key} className="v-inline">
+                  <input type="checkbox" checked={form[key]} onChange={(event) => set(key)(event.target.checked)} />{' '}
+                  {label}
+                </label>
+              ))}
+              <Field label="Child policy" value={form.childPolicy} onChange={set('childPolicy')} rows={2} maxLength={500} className="full" />
+              <Field label="Extra bed policy" value={form.extraBedPolicy} onChange={set('extraBedPolicy')} rows={2} maxLength={500} className="full" />
+              <Field label="Other property rules (one per line)" value={form.otherRulesText} onChange={set('otherRulesText')} rows={3} className="full" hint="Up to 15, 200 characters each." />
             </div>
             <div className="v-form-actions">
               <Link className="v-btn secondary" to={edit ? `/vendor/properties/${hotelId}` : '/vendor/properties'}>

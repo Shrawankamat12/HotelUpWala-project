@@ -1,7 +1,8 @@
-const CACHE_PREFIX = 'hotelupwala-nearby-v3';
+const CACHE_PREFIX = 'hotelupwala-nearby-v4';
 
 export const NEARBY_CATEGORIES = [
   { id: 'all', label: 'All places' },
+  { id: 'restaurants', label: 'Restaurants' },
   { id: 'business', label: 'Business' },
   { id: 'events', label: 'Events' },
   { id: 'shopping', label: 'Shopping' },
@@ -28,6 +29,7 @@ export function haversineKm(from, to) {
 }
 
 export function categoryForTags(tags = {}) {
+  if (['restaurant', 'cafe', 'fast_food'].includes(tags.amenity)) return 'restaurants';
   if (tags.office || tags.industrial || tags.landuse === 'industrial' ||
       tags.amenity === 'office' || tags.craft === 'software') return 'business';
   if (tags.amenity === 'conference_centre' || tags.amenity === 'exhibition_centre' ||
@@ -127,7 +129,7 @@ export async function fetchNearbyPlaces(latitude, longitude, signal) {
     'https://overpass-api.de/api/interpreter',
     'https://overpass.kumi.systems/api/interpreter',
   ];
-  const query = `[out:json][timeout:10];(nwr(around:10000,${latitude},${longitude})["office"];nwr(around:10000,${latitude},${longitude})["industrial"];nwr(around:10000,${latitude},${longitude})["landuse"="industrial"];nwr(around:10000,${latitude},${longitude})["amenity"~"conference_centre|exhibition_centre|convention_centre|events_venue|community_centre|banquet|marketplace|bus_station|taxi|hospital|clinic|pharmacy|doctors|university|college|school"];nwr(around:10000,${latitude},${longitude})["shop"];nwr(around:10000,${latitude},${longitude})["tourism"];nwr(around:10000,${latitude},${longitude})["leisure"~"park|garden|museum"];nwr(around:10000,${latitude},${longitude})["railway"="station"];nwr(around:10000,${latitude},${longitude})["aeroway"="aerodrome"];);out center tags;`;
+  const query = `[out:json][timeout:10];(nwr(around:10000,${latitude},${longitude})["office"];nwr(around:10000,${latitude},${longitude})["industrial"];nwr(around:10000,${latitude},${longitude})["landuse"="industrial"];nwr(around:10000,${latitude},${longitude})["amenity"~"conference_centre|exhibition_centre|convention_centre|events_venue|community_centre|banquet|restaurant|cafe|fast_food|marketplace|bus_station|taxi|hospital|clinic|pharmacy|doctors|university|college|school"];nwr(around:10000,${latitude},${longitude})["shop"];nwr(around:10000,${latitude},${longitude})["tourism"];nwr(around:10000,${latitude},${longitude})["leisure"~"park|garden|museum"];nwr(around:10000,${latitude},${longitude})["railway"="station"];nwr(around:10000,${latitude},${longitude})["aeroway"="aerodrome"];);out center tags;`;
   let lastError;
 
   for (const endpoint of endpoints) {

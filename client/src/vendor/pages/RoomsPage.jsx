@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, DoorOpen, ImagePlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { vendorService } from '../../services/vendorService.js';
+import { publicApi } from '../../services/publicService.js';
+import { hotelFrom } from '../utils/hotelResponse.js';
 import { extractError, resolveMediaUrl } from '../../utils/format.js';
 import {
   Card, CardBody, ErrorBox, Field, Loading, PageHeader, Table, money, oneFrom, recordId, rowsFrom, useRemote,
@@ -22,6 +24,8 @@ const blankRoom = {
   compareAtPrice: '',
   extraGuestPrice: '0',
   mealPlan: 'room_only',
+  amenities: [],
+  inclusionsText: '',
 };
 
 export default function RoomsPage() {
@@ -35,6 +39,19 @@ export default function RoomsPage() {
   const hotel = oneFrom(propertyState.data) || {};
   const rooms = rowsFrom(roomsState.data);
   const set = (key) => (value) => setForm((current) => ({ ...current, [key]: value }));
+  const [amenityList, setAmenityList] = useState([]);
+  useEffect(() => {
+    publicApi.amenities()
+      .then((items) => setAmenityList(rowsFrom(items).filter((item) => item.group !== 'hotel')))
+      .catch((error) => toast.error(extractError(error, 'Could not load room amenities.')));
+  }, []);
+  // After submission only rates and room count may be edited directly (enforced by the server).
+  const status = hotelFrom(propertyState.data)?.approvalStatus;
+  const detailsLocked = Boolean(status) && !['draft', 'rejected'].includes(status);
+  const toggleAmenity = (id) => setForm((current) => ({
+    ...current,
+    amenities: current.amenities.includes(id) ? current.amenities.filter((x) => x !== id) : [...current.amenities, id],
+  }));
 
   const addRoom = async (event) => {
     event.preventDefault();
@@ -53,11 +70,14 @@ export default function RoomsPage() {
       ...(form.compareAtPrice !== '' ? { compareAtPrice: Number(form.compareAtPrice) } : {}),
       extraGuestPrice: Number(form.extraGuestPrice || 0),
       mealPlan: form.mealPlan,
+      amenities: form.amenities,
+      inclusions: form.inclusionsText.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).slice(0, 15),
       ...(editingRoom ? { syncInventory: true } : {}),
     };
     try {
       if (editingRoom) {
-        await vendorService.updateRoom(editingRoom, payload);
+        const { basePrice, extraGuestPrice, totalRooms } = payload;
+        await vendorService.updateRoom(editingRoom, detailsLocked ? { basePrice, extraGuestPrice, totalRooms, syncInventory: true } : payload);
         toast.success('Room type updated.');
       } else {
         await vendorService.createRoom(hotelId, payload);
@@ -90,6 +110,8 @@ export default function RoomsPage() {
       compareAtPrice: room.compareAtPrice ?? '',
       extraGuestPrice: room.extraGuestPrice ?? '0',
       mealPlan: room.mealPlan || 'room_only',
+      amenities: (room.amenities || []).map((a) => String(a._id || a.id || a)),
+      inclusionsText: (room.inclusions || []).join('\n'),
     });
     setFormOpen(true);
   };
@@ -305,6 +327,24 @@ export default function RoomsPage() {
                 <Field label="Base price per night (₹)" type="number" min="0" step="0.01" value={form.basePrice} onChange={set('basePrice')} required />
                 <Field label="Compare-at price (₹, optional)" type="number" min="0" step="0.01" value={form.compareAtPrice} onChange={set('compareAtPrice')} />
                 <Field label="Extra guest price / night (₹)" type="number" min="0" step="0.01" value={form.extraGuestPrice} onChange={set('extraGuestPrice')} />
+                <Field label="Room inclusions (one per line)" value={form.inclusionsText} onChange={set('inclusionsText')} rows={3} className="full" hint="Up to 15, 80 characters each." disabled={Boolean(editingRoom) && detailsLocked} />
+                {amenityList.length > 0 && (
+                  <div className="v-field full">
+                    <span>Room amenities</span>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 6 }}>
+                      {amenityList.map((a) => {
+                        const id = String(a._id || a.id);
+                        return (
+                          <label key={id} className="v-inline" style={{ margin: 0 }}>
+                            <input type="checkbox" checked={form.amenities.includes(id)} disabled={Boolean(editingRoom) && detailsLocked} onChange={() => toggleAmenity(id)} />
+                            <span>{a.name}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                {editingRoom && detailsLocked && <p className="full">This property has been submitted, so only price, extra guest price and room count will be saved.</p>}
               </div>
               <div className="v-form-actions">
                 <button
