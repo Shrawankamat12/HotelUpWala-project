@@ -559,7 +559,7 @@ export default function VendorLayout() {
             <span className="vendor-topbar-breadcrumb">{routeBreadcrumb.join(' / ')}</span>
             <strong>{routeTitle}</strong>
           </div>
-          <div className="vendor-topbar-tools">
+          <div className="vendor-topbar-tools" style={{ flex: 1, minWidth: 0 }}>
             <VendorSearch
               pages={navItems}
               properties={properties}

@@ -28,7 +28,7 @@ export default function VendorSearch({ pages, properties, propertyId, onPage, on
   };
 
   return (
-    <div style={{ position: 'relative', width: '100%', maxWidth: 420 }}>
+    <div style={{ position: 'relative', width: '100%' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 40, padding: '0 12px', border: '1px solid #e2e8f0', borderRadius: 10, background: '#fff', color: '#728094' }}>
         <Search size={16} />
         <input
