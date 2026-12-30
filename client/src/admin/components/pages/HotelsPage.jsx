@@ -96,10 +96,7 @@ export function HotelsPage() {
     { label: 'View approval history', run: async (row) => {
       const details = await adminService.getHotel(row._id || row.id);
       const history = details?.hotel?.approvalHistory || [];
-      window.alert(history.length
-        ? history.map((entry) => `${entry.status.toUpperCase()} · ${entry.changedAt ? new Date(entry.changedAt).toLocaleString('en-IN') : 'date unavailable'}${entry.reason ? ` · ${entry.reason}` : ''}`).join('\n')
-        : 'No approval history has been recorded.');
-      return false;
+      return { view: { hotelName: row.hotelName, approvalHistory: history } };
     } },
     { label: 'Approve', confirm: true, disabled: (row) => row.approvalStatus !== 'pending', run: (row) => adminService.approveHotel(row._id || row.id) },
     { label: 'Reject', tone: 'danger', confirm: true, disabled: (row) => row.approvalStatus !== 'pending', run: (row) => { const note = reason('Reason for rejection'); return note ? adminService.rejectHotel(row._id || row.id, note) : false; } },

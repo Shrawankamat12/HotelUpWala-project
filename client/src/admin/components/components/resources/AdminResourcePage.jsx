@@ -78,6 +78,7 @@ export default function AdminResourcePage({
     try {
       const payload = await action.run(row);
       if (payload === false) return;
+      if (payload?.view) { setDetailRow(payload.view); return; }
       toast.success(action.success || `${action.label} completed`);
       setRefreshKey((key) => key + 1);
     } catch (err) {

@@ -1,218 +1,225 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  AlertTriangle, ArrowRight, Building2, CalendarCheck, CircleDollarSign, Clock, FileCheck2, Hotel, RefreshCw, Users,
-} from 'lucide-react';
-import {
-  Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
-} from 'recharts';
+import { Building2, CalendarCheck, CircleDollarSign, Hotel, IndianRupee, Percent, Receipt, RefreshCw, RotateCcw, ShieldCheck, TrendingUp, Users, Wallet } from 'lucide-react';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { adminService } from '../../../services/adminService.js';
-import { extractError, formatDate, inr } from '../../../utils/format.js';
+import { formatDate, inr } from '../../../utils/format.js';
 import { getRows } from '../utils/adminUtils.js';
 import StatusPill from '../components/ui/StatusPill.jsx';
-import { AdminEmpty, AdminError, AdminLoading } from '../components/ui/AdminStates.jsx';
+import { AdminError, AdminLoading } from '../components/ui/AdminStates.jsx';
 
-const pick = (data, key) => key.split('.').reduce((result, part) => result?.[part], data) ?? null;
-const number = (value) => (value === null ? '—' : Number(value).toLocaleString('en-IN'));
+const RANGES = { week: { label: 'Week', size: 7 }, month: { label: 'Month', size: 30 }, year: { label: 'Year', size: 12 } };
+const COLORS = ['#142a43', '#fa8736', '#25835d', '#7969a9', '#ad4c4a', '#78889a'];
+const PANEL = 'min-w-0 rounded-xl border border-solid border-admin-border-muted bg-admin-white p-4';
 
-function Kpi({ to, icon: Icon, label, value, hint, tone = 'neutral', attention }) {
+/* Report dates are UTC days, so all bucketing here is UTC too. */
+function series(rows, range, offset = 0) {
+  const { size } = RANGES[range];
+  const yearly = range === 'year';
+  const now = new Date();
+  return Array.from({ length: size }, (_, i) => {
+    const back = size - 1 - i + offset * size;
+    const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (yearly ? back : 0), yearly ? 1 : now.getUTCDate() - back));
+    const key = date.toISOString().slice(0, yearly ? 7 : 10);
+    const found = rows.filter((row) => String(row.date || row._id).startsWith(key));
+    const sum = (field) => found.reduce((total, row) => total + Number(row[field] || 0), 0);
+    const label = date.toLocaleDateString('en-IN', { timeZone: 'UTC', month: 'short', ...(yearly ? { year: '2-digit' } : { day: 'numeric' }) });
+    return { label, gross: sum('gross'), commission: sum('commission'), bookings: sum('bookings'), platformFees: sum('platformFees') };
+  });
+}
+
+const TONES = {
+  navy: 'bg-[#142a4314] text-[#142a43]',
+  orange: 'bg-[#fa87361f] text-[#c4601a]',
+  green: 'bg-[#25835d1a] text-[#25835d]',
+  purple: 'bg-[#7969a91f] text-[#6351a0]',
+  red: 'bg-[#ad4c4a1a] text-[#ad4c4a]',
+};
+
+function Card({ to, icon: Icon, tone = 'navy', label, value, note, noteClass = 'text-admin-muted' }) {
   return (
-    <Link to={to} className={`relative grid grid-cols-[30px_1fr] gap-x-2.5 gap-y-0.5 items-center p-3.5 border border-admin-border rounded-lg bg-admin-white shadow-[0_1px_2px_rgb(16_24_40_/_5%)] transition-colors duration-150 hover:border-admin-border-strong [&.attention]:border-admin-warning-border [&.attention]:bg-admin-surface-pale max-[640px]:p-3${attention ? ' attention' : ''}`}>
-      <span className={`col-start-1 row-start-1 w-7.5 h-7.5 grid place-items-center rounded-[7px] [&.tone-navy]:text-admin-ink [&.tone-navy]:bg-admin-neutral-bg [&.tone-green]:text-admin-success [&.tone-green]:bg-admin-success-bg [&.tone-amber]:text-admin-warning [&.tone-amber]:bg-admin-warning-bg tone-${tone}`}><Icon size={17} /></span>
-      <span className="col-start-2 row-start-1 text-admin-muted text-[12.5px] font-medium leading-[1.3]">{label}</span>
-      <strong className="col-span-full mt-2 text-admin-ink text-2xl font-[650] tracking-[-.4px] leading-[1.2] tabular-nums max-[640px]:text-xl">{value}</strong>
-      {hint && <small className="col-span-full text-admin-muted text-xs">{hint}</small>}
+    <Link to={to} className="min-w-0 flex items-start gap-2.5 rounded-lg border border-solid border-admin-border-muted bg-admin-white p-3 transition-colors hover:border-admin-ink">
+      <span className={`w-8 h-8 shrink-0 grid place-items-center rounded-lg ${TONES[tone]}`}><Icon size={16} /></span>
+      <span className="min-w-0">
+        <span className="block truncate text-xs text-admin-muted">{label}</span>
+        <strong className="block truncate text-lg leading-6">{value}</strong>
+        <small className={`block truncate text-[11px] ${noteClass}`} title={note}>{note}</small>
+      </span>
     </Link>
   );
 }
 
-function Section({ title, to, linkLabel = 'View all', children, className = '' }) {
+function Panel({ title, to, children, className = '' }) {
   return (
-    <section className={`min-w-0 border border-admin-border rounded-lg bg-admin-white shadow-[0_1px_2px_rgb(16_24_40_/_5%)] pt-4 px-4.5 pb-3 [&_[data-tw-admin-table-wrap]]:my-0 [&_[data-tw-admin-table-wrap]]:-mx-4.5 [&_[data-tw-admin-table-wrap]]:w-[calc(100%_+_36px)] ${className}`}>
-      <header className="flex items-center justify-between gap-3 mb-2.5 [&_h2]:m-0 [&_h2]:text-admin-ink [&_h2]:text-sm [&_h2]:font-[650]">
-        <h2>{title}</h2>
-        {to && <Link to={to} className="inline-flex items-center gap-1.5 text-admin-ink text-[12.5px] font-medium hover:underline">{linkLabel} <ArrowRight size={13} /></Link>}
+    <section className={`${PANEL} ${className}`}>
+      <header className="flex items-center justify-between mb-4">
+        <h2 className="m-0 text-[15px]">{title}</h2>
+        {to && <Link to={to} className="font-semibold hover:underline">View all</Link>}
       </header>
       {children}
     </section>
   );
 }
 
-function MiniTable({ columns, rows, empty, loading, failed }) {
-  if (loading) return <AdminLoading message="Loading dashboard data…" />;
-  if (failed) return <div className="py-5.5 px-2 text-admin-muted text-center">This section could not be loaded.</div>;
-  if (!rows.length) return <div className="py-5.5 px-2 text-admin-muted text-center">{empty}</div>;
+function Table({ head, rows, render }) {
+  if (!rows) return <p className="text-admin-muted">Could not load this list.</p>;
+  if (!rows.length) return <p className="text-admin-muted">Nothing here yet.</p>;
   return (
-    <div className="w-full overflow-x-auto" data-tw-admin-table-wrap="" >
-      <table className="w-full border-separate border-spacing-0 text-left [&_th]:py-2.5 [&_th]:px-3.5 [&_th]:border-b [&_th]:border-admin-border [&_th]:text-admin-muted-dark [&_th]:bg-admin-table-header [&_th]:text-[11.5px] [&_th]:font-bold [&_th]:tracking-[.01em] [&_th]:whitespace-nowrap [&_td]:max-w-[300px] [&_td]:overflow-hidden [&_td]:py-3 [&_td]:px-3.5 [&_td]:border-b [&_td]:border-admin-border-muted [&_td]:text-admin-text [&_td]:text-[13px] [&_td]:text-ellipsis [&_td]:whitespace-nowrap [&_td]:align-middle [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover_td]:bg-admin-surface-soft [&_th[data-tw-admin-action-cell]]:bg-admin-table-action [&_tbody_tr:hover_td[data-tw-admin-action-cell]]:bg-admin-surface-soft [&_th]:py-2 [&_th]:px-3 [&_td]:py-[9px] [&_td]:px-3">
-        <thead><tr>{columns.map((column) => <th key={column.label} scope="col">{column.label}</th>)}</tr></thead>
-        <tbody>{rows.map((row, index) => <tr key={row._id || row.id || index}>{columns.map((column) => <td key={column.label}>{column.render(row)}</td>)}</tr>)}</tbody>
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-left whitespace-nowrap [&_th]:py-2 [&_th]:pr-4 [&_th]:text-admin-muted [&_th]:font-medium [&_td]:py-2.5 [&_td]:pr-4 [&_td]:border-0 [&_td]:border-t [&_td]:border-solid [&_td]:border-admin-border-muted">
+        <thead><tr>{head.map((name) => <th key={name}>{name}</th>)}</tr></thead>
+        <tbody>{rows.map((row, i) => <tr key={row._id || i}>{render(row).map((cell, j) => <td key={head[j]}>{cell}</td>)}</tr>)}</tbody>
       </table>
     </div>
   );
 }
 
 export default function AdminDashboardPage() {
-  const [data, setData] = useState(null);
-  const [bookings, setBookings] = useState([]);
-  const [kycQueue, setKycQueue] = useState([]);
-  const [hotelQueue, setHotelQueue] = useState([]);
-  const [payments, setPayments] = useState([]);
-  const [revenueSeries, setRevenueSeries] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [secondaryLoading, setSecondaryLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [secondaryError, setSecondaryError] = useState('');
-  const [secondaryFailures, setSecondaryFailures] = useState([]);
+  const [state, setState] = useState(null);
+  const [range, setRange] = useState('month');
   const [refresh, setRefresh] = useState(0);
-  const activeController = useRef(null);
-
-  const load = useCallback(async () => {
-    activeController.current?.abort();
-    const controller = new AbortController();
-    activeController.current = controller;
-    setLoading(true);
-    setSecondaryLoading(true);
-    setError('');
-    setSecondaryError('');
-    setSecondaryFailures([]);
-    Promise.allSettled([
-      adminService.listBookings({ page: 1, limit: 25 }, { signal: controller.signal }),
-      null,
-      adminService.listVendors({ page: 1, limit: 5, kycStatus: 'submitted' }, { signal: controller.signal }),
-      adminService.listHotels({ page: 1, limit: 5, status: 'pending' }, { signal: controller.signal }),
-      adminService.listPayments({ page: 1, limit: 5 }, { signal: controller.signal }),
-      adminService.getReport('revenue', {}, { signal: controller.signal }),
-    ]).then((results) => {
-      if (controller.signal.aborted) return;
-      const [bookingsRes, , kycRes, hotelsRes, paymentsRes, revenueRes] = results;
-      setSecondaryFailures(results.flatMap((result, index) => result.status === 'rejected' ? [index] : []));
-      if (bookingsRes.status === 'fulfilled') setBookings(getRows(bookingsRes.value));
-      if (kycRes.status === 'fulfilled') setKycQueue(getRows(kycRes.value));
-      if (hotelsRes.status === 'fulfilled') setHotelQueue(getRows(hotelsRes.value));
-      if (paymentsRes.status === 'fulfilled') setPayments(getRows(paymentsRes.value));
-      if (revenueRes.status === 'fulfilled') {
-        setRevenueSeries(Array.isArray(revenueRes.value?.rows) ? revenueRes.value.rows : getRows(revenueRes.value));
-      }
-      if (results.some((result) => result.status === 'rejected')) {
-        setSecondaryError('Some dashboard sections could not be loaded. Try again to refresh them.');
-      }
-      setSecondaryLoading(false);
-    });
-
-    try {
-      const dash = await adminService.dashboard({ signal: controller.signal });
-      if (!controller.signal.aborted) setData(dash);
-    } catch (err) {
-      if (!controller.signal.aborted) setError(extractError(err, 'Could not load dashboard metrics.'));
-    } finally {
-      if (!controller.signal.aborted) setLoading(false);
-    }
-  }, []);
 
   useEffect(() => {
-    load();
-    return () => activeController.current?.abort();
-  }, [load, refresh]);
+    const controller = new AbortController();
+    const config = { signal: controller.signal };
+    const from = `${new Date().getUTCFullYear() - 2}-01-01`;
+    setState(null);
+    Promise.allSettled([
+      adminService.dashboard(config),
+      adminService.getReport('revenue', { from }, config),
+      adminService.listBookings({ page: 1, limit: 25 }, config),
+      adminService.listPayments({ page: 1, limit: 6 }, config),
+      adminService.listVendors({ page: 1, limit: 5, kycStatus: 'submitted' }, config),
+      adminService.listHotels({ page: 1, limit: 5, status: 'pending' }, config),
+    ]).then((results) => {
+      if (controller.signal.aborted) return;
+      const [data, revenue, ...lists] = results.map((r) => (r.status === 'fulfilled' ? r.value : null));
+      const [bookings, payments, kyc, hotels] = lists.map((list) => list && getRows(list));
+      setState({ data, revenue: revenue && (revenue.rows || getRows(revenue)), bookings, payments, kyc, hotels, failed: results.some((r) => r.status === 'rejected') });
+    });
+    return () => controller.abort();
+  }, [refresh]);
 
-  const pendingVendors = pick(data, 'pendingVendors');
-  const pendingHotels = pick(data, 'pendingHotelApprovals');
-  const pendingPayouts = pick(data, 'pendingPayouts.count');
-  const outstandingRefunds = pick(data, 'refunds.outstandingCount');
+  if (!state) return <AdminLoading message="Loading dashboard…" />;
 
-  const alerts = [
-    { value: pendingVendors, text: 'partner applications waiting for review', to: '/admin/vendors' },
-    { value: pendingHotels, text: 'properties waiting for approval', to: '/admin/hotels' },
-    { value: outstandingRefunds, text: 'refunds that are pending, processing or failed', to: '/admin/payments' },
-    { value: pendingPayouts, text: 'settlements waiting for approval or payment', to: '/admin/payouts' },
-  ].filter((alert) => Number(alert.value) > 0);
+  const { data, revenue, bookings, payments, kyc, hotels, failed } = state;
+  const points = series(revenue || [], range);
+  const previous = series(revenue || [], range, 1);
+  const total = (list, field) => list.reduce((sum, p) => sum + p[field], 0);
+  const count = (value) => (value === undefined || value === null ? '—' : Number(value).toLocaleString('en-IN'));
+  const period = { week: '7 days', month: '30 days', year: '12 months' }[range];
+
+  const periodCard = (field, format) => {
+    if (!revenue) return { value: '—', note: 'Could not load' };
+    const now = total(points, field);
+    const before = total(previous, field);
+    if (!before) return { value: format(now), note: `Last ${period}` };
+    const change = ((now - before) / before) * 100;
+    return { value: format(now), note: `${change >= 0 ? '+' : ''}${change.toFixed(1)}% vs previous ${period}`, noteClass: change >= 0 ? 'text-admin-success' : 'text-admin-danger' };
+  };
+
+  const status = Object.entries((bookings || []).reduce((all, b) => {
+    const key = String(b.bookingStatus || 'unknown').replace(/_/g, ' ');
+    return { ...all, [key]: (all[key] || 0) + 1 };
+  }, {})).map(([name, value]) => ({ name, value }));
+
+  const today = points.length ? series(revenue || [], 'week')[6] : null;
+  const paid = total(points, 'bookings');
+  const waiting = (data?.pendingVendors || 0) + (data?.pendingHotelApprovals || 0);
+
+  const axes = (
+    <>
+      <CartesianGrid strokeDasharray="3 3" stroke="#e8edf2" vertical={false} />
+      <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={16} tick={{ fontSize: 12 }} />
+    </>
+  );
 
   return (
-    <section className="flex flex-col gap-4.5 min-w-0 [&_.error-state]:my-4 [&_.error-state]:mx-0 [&_.error-state]:p-5 [&_.error-state]:rounded-lg [&_.error-state]:bg-admin-white [&_.huw-card]:border-0 [&_.huw-card]:shadow-none max-[640px]:gap-3.5">
-      <div className="[&>div:first-child]:min-w-0 [&_[data-tw-admin-eyebrow]+h1]:mt-0 flex items-end justify-between gap-4 flex-wrap [&_h1]:m-0 [&_h1]:text-admin-ink [&_h1]:text-2xl [&_h1]:font-[650] [&_h1]:tracking-[-.35px] [&_h1]:leading-[1.25] [&_p]:mt-0.5 [&_p]:mx-0 [&_p]:mb-0 [&_p]:max-w-[70ch] [&_p]:text-admin-muted [&_p]:text-[13px] max-[640px]:items-start max-[640px]:flex-col max-[640px]:gap-2.5">
-        <div><h1>Dashboard</h1><p>Bookings, revenue and pending approvals.</p></div>
-        <div className="flex items-center justify-end gap-2 flex-wrap max-[640px]:justify-start">
-          <button className="min-h-[34px] inline-flex items-center justify-center gap-1.5 py-0 px-[13px] border border-transparent rounded-md text-[13px] font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 disabled:opacity-55 disabled:cursor-not-allowed [&.primary]:text-admin-white [&.primary]:bg-admin-ink [&.primary:hover:not(:disabled)]:bg-admin-ink-hover [&.secondary]:text-admin-text [&.secondary]:border-admin-border [&.secondary]:bg-admin-white [&.secondary:hover:not(:disabled)]:border-admin-border-strong [&.secondary:hover:not(:disabled)]:bg-admin-surface [&.danger]:text-admin-danger [&.danger]:border-admin-danger-border [&.danger]:bg-admin-danger-bg [&.danger-solid]:text-admin-white [&.danger-solid]:bg-admin-danger [&.danger-solid:hover:not(:disabled)]:bg-admin-danger-hover [&.success]:text-admin-success [&.success]:border-admin-success-border [&.success]:bg-admin-success-bg [&.wide]:w-full [&.wide]:min-h-[42px] secondary" onClick={() => setRefresh((k) => k + 1)} data-tw-admin-button="" ><RefreshCw size={15} /> Refresh</button>
+    <section className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><h1 className="m-0 text-xl">Dashboard</h1><p className="m-0 text-admin-muted">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
+        <div className="flex gap-2">
+          <div className="flex p-1 rounded-lg border border-solid border-admin-border-muted bg-admin-white" role="group" aria-label="Time period">
+            {Object.entries(RANGES).map(([key, item]) => (
+              <button key={key} type="button" aria-pressed={range === key} onClick={() => setRange(key)} className={`px-4 py-1.5 rounded-md border-0 cursor-pointer ${range === key ? 'bg-admin-ink text-admin-white' : 'bg-transparent'}`}>{item.label}</button>
+            ))}
+          </div>
+          <button type="button" onClick={() => setRefresh((n) => n + 1)} className="flex items-center gap-2 px-3 rounded-lg border border-solid border-admin-border-muted bg-admin-white cursor-pointer"><RefreshCw size={15} /> Refresh</button>
         </div>
       </div>
 
-      {error && <AdminError message={error} onRetry={() => setRefresh((k) => k + 1)} />}
-      {secondaryError && <AdminError message={secondaryError} onRetry={() => setRefresh((k) => k + 1)} />}
+      {failed && <AdminError message="Some dashboard data could not be loaded." onRetry={() => setRefresh((n) => n + 1)} />}
 
-      <div className="grid grid-cols-[repeat(4,_minmax(0,_1fr))] gap-3 max-[1200px]:grid-cols-2 max-[640px]:gap-2">
-        <Kpi to="/admin/bookings" icon={CalendarCheck} label="Total bookings" value={number(pick(data, 'totalBookings'))} tone="navy" />
-        <Kpi to="/admin/reports" icon={CircleDollarSign} label="Total revenue" value={pick(data, 'totalRevenue') === null ? '—' : inr(pick(data, 'totalRevenue'))} hint={pick(data, 'platformCommission') === null ? undefined : `Commission ${inr(pick(data, 'platformCommission'))}`} tone="green" />
-        <Kpi to="/admin/hotels" icon={Hotel} label="Active properties" value={number(pick(data, 'activeProperties'))} hint={`${number(pick(data, 'totalHotels'))} listed in total`} tone="navy" />
-        <Kpi to="/admin/vendors" icon={Building2} label="Registered partners" value={number(pick(data, 'totalVendors'))} hint={`${number(pick(data, 'approvedVendors'))} approved`} tone="navy" />
-        <Kpi to="/admin/customers" icon={Users} label="Registered customers" value={number(pick(data, 'totalCustomers'))} tone="navy" />
+      <div className="grid grid-cols-6 gap-3 max-[1280px]:grid-cols-4 max-[900px]:grid-cols-3 max-[640px]:grid-cols-2">
+        <Card to="/admin/reports" icon={IndianRupee} tone="green" label="Revenue" {...periodCard('gross', inr)} />
+        <Card to="/admin/reports" icon={Percent} tone="orange" label="Commission" {...periodCard('commission', inr)} />
+        <Card to="/admin/reports" icon={Receipt} tone="purple" label="Platform fees" {...periodCard('platformFees', inr)} />
+        <Card to="/admin/bookings" icon={CalendarCheck} label="Paid bookings" {...periodCard('bookings', count)} />
+        <Card to="/admin/bookings" icon={TrendingUp} tone="green" label="Avg. booking value" value={revenue && paid ? inr(Math.round(total(points, 'gross') / paid)) : '—'} note={`Last ${period}`} />
+        <Card to="/admin/bookings" icon={CircleDollarSign} tone="orange" label="Today’s revenue" value={revenue ? inr(today.gross) : '—'} note={revenue ? `${today.bookings} paid bookings` : 'Could not load'} />
+        <Card to="/admin/hotels" icon={Hotel} label="Active properties" value={count(data?.activeProperties)} note={`${count(data?.totalHotels)} listed`} />
+        <Card to="/admin/vendors" icon={Building2} tone="purple" label="Partners" value={count(data?.totalVendors)} note={`${count(data?.approvedVendors)} approved`} />
+        <Card to="/admin/customers" icon={Users} tone="green" label="Customers" value={count(data?.totalCustomers)} note="All time" />
+        <Card to={data?.pendingVendors ? '/admin/vendors' : '/admin/hotels'} icon={ShieldCheck} tone="orange" label="Pending approvals" value={data ? count(waiting) : '—'} note={`${count(data?.pendingVendors)} partners, ${count(data?.pendingHotelApprovals)} properties`} />
+        <Card to="/admin/payments" icon={RotateCcw} tone="red" label="Open refunds" value={count(data?.refunds?.outstandingCount)} note="Pending or failed" />
+        <Card to="/admin/payouts" icon={Wallet} tone="red" label="Settlements due" value={count(data?.pendingPayouts?.count)} note={data?.pendingPayouts?.amount === undefined ? 'Awaiting payment' : inr(data.pendingPayouts.amount)} />
       </div>
 
-      <div className="grid grid-cols-[minmax(0,_2fr)_minmax(0,_1fr)] gap-4 max-[1200px]:grid-cols-1">
-        <Section title="Revenue and commission" to="/admin/reports" linkLabel="Open reports">
-          {secondaryLoading ? <AdminLoading message="Loading revenue…" /> : secondaryFailures.includes(5) ? (
-            <AdminEmpty title="Revenue data could not be loaded" description="Try again to refresh this section." />
-          ) : revenueSeries.length ? (
-            <div className="w-full h-[260px]"><ResponsiveContainer>
-              <AreaChart data={revenueSeries} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e8edf2" vertical={false} />
-                <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#78889a' }} tickLine={false} axisLine={false} minTickGap={24} />
-                <YAxis tick={{ fontSize: 12, fill: '#78889a' }} tickLine={false} axisLine={false} width={56} />
-                <Tooltip formatter={(value) => inr(value)} />
-                <Area type="monotone" dataKey="gross" name="Gross revenue" stroke="#142a43" fill="#142a431f" strokeWidth={2} />
-                <Area type="monotone" dataKey="commission" name="Commission" stroke="#fa8736" fill="#fa87362e" strokeWidth={2} />
-              </AreaChart>
-            </ResponsiveContainer></div>
-          ) : <AdminEmpty title="No paid bookings yet" description="The revenue trend appears once bookings are paid." />}
-        </Section>
-
-        <Section title="Needs attention">
-          {loading ? <AdminLoading message="Loading review queues…" /> : error ? (
-            <div className="py-5.5 px-2 text-admin-muted text-center">Queue status is unavailable.</div>
-          ) : alerts.length ? (
-            <ul className="list-none m-0 p-0 flex flex-col gap-2 [&_a]:flex [&_a]:items-center [&_a]:gap-2.5 [&_a]:py-2.5 [&_a]:px-3 [&_a]:border [&_a]:border-admin-warning-border [&_a]:rounded-md [&_a]:text-admin-warning [&_a]:bg-admin-warning-bg-soft [&_a>span]:flex-1 [&_a>span]:text-admin-text [&_a_strong]:text-admin-ink [&_a:hover]:border-admin-text-amber">
-              {alerts.map((alert) => (
-                <li key={alert.text}><Link to={alert.to}><AlertTriangle size={16} /><span><strong>{Number(alert.value).toLocaleString('en-IN')}</strong> {alert.text}</span><ArrowRight size={14} /></Link></li>
-              ))}
-            </ul>
-          ) : <AdminEmpty title="You’re all caught up" description="No queues are waiting on you right now." />}
-        </Section>
+      <div className="grid grid-cols-[2fr_1fr] gap-4 max-[1100px]:grid-cols-1">
+        <Panel title={`Revenue and commission, last ${period}`} to="/admin/reports">
+        <div className="h-[260px]"><ResponsiveContainer>
+          <AreaChart data={points}>
+            {axes}
+            <YAxis tickLine={false} axisLine={false} width={70} tick={{ fontSize: 12 }} tickFormatter={(v) => Intl.NumberFormat('en-IN', { notation: 'compact' }).format(v)} />
+            <Tooltip formatter={(v) => inr(v)} />
+            <Area type="monotone" dataKey="gross" name="Revenue" stroke="#142a43" fill="#142a431f" strokeWidth={2.5} />
+            <Area type="monotone" dataKey="commission" name="Commission" stroke="#fa8736" fill="#fa87362e" strokeWidth={2.5} />
+          </AreaChart>
+        </ResponsiveContainer></div>
+      </Panel>
+        <Panel title="Status of latest 25 bookings">
+          {status.length ? (
+            <>
+              <div className="h-[190px]"><ResponsiveContainer>
+                <PieChart>
+                  <Pie data={status} dataKey="value" nameKey="name" innerRadius={55} outerRadius={82} paddingAngle={2}>
+                    {status.map((s, i) => <Cell key={s.name} fill={COLORS[i % COLORS.length]} />)}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer></div>
+              <ul className="m-0 p-0 list-none flex flex-wrap gap-x-4 gap-y-2 capitalize">
+                {status.map((s, i) => <li key={s.name} className="flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-full" style={{ background: COLORS[i % COLORS.length] }} />{s.name} <strong>{s.value}</strong></li>)}
+              </ul>
+            </>
+          ) : <p className="text-admin-muted">No bookings to show.</p>}
+        </Panel>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 max-[1200px]:grid-cols-1">
-        <Section title="Recent bookings" to="/admin/bookings">
-          <MiniTable loading={secondaryLoading} failed={secondaryFailures.includes(0)} empty="No recent booking activity." rows={bookings.slice(0, 6)} columns={[
-            { label: 'Booking', render: (b) => b.bookingNumber || '—' },
-            { label: 'Customer', render: (b) => b.guest || '—' },
-            { label: 'Property', render: (b) => b.hotel || '—' },
-            { label: 'Amount', render: (b) => <span className="tabular-nums">{inr(b.totalAmount ?? 0)}</span> },
-            { label: 'Status', render: (b) => <StatusPill value={b.bookingStatus} /> },
-          ]} />
-        </Section>
-        <Section title="Recent transactions" to="/admin/payments">
-          <MiniTable loading={secondaryLoading} failed={secondaryFailures.includes(4)} empty="No payments recorded yet." rows={payments} columns={[
-            { label: 'Payment', render: (p) => p.gatewayPaymentId || p.gatewayOrderId || '—' },
-            { label: 'Method', render: (p) => p.paymentMethod || '—' },
-            { label: 'Amount', render: (p) => <span className="tabular-nums">{inr(p.amount ?? 0)}</span> },
-            { label: 'Status', render: (p) => <StatusPill value={p.status} /> },
-            { label: 'Date', render: (p) => formatDate(p.createdAt) },
-          ]} />
-        </Section>
-        <Section title="Pending KYC applications" to="/admin/vendors">
-          <MiniTable loading={secondaryLoading} failed={secondaryFailures.includes(2)} empty="No KYC submissions waiting." rows={kycQueue} columns={[
-            { label: 'Business', render: (v) => v.businessName || '—' },
-            { label: 'Owner', render: (v) => v.ownerName || '—' },
-            { label: 'Phone', render: (v) => v.businessMobile || '—' },
-            { label: 'Submitted', render: (v) => formatDate(v.updatedAt || v.createdAt) },
-          ]} />
-        </Section>
-        <Section title="Pending property approvals" to="/admin/hotels">
-          <MiniTable loading={secondaryLoading} failed={secondaryFailures.includes(3)} empty="No properties waiting for approval." rows={hotelQueue} columns={[
-            { label: 'Property', render: (h) => h.hotelName || '—' },
-            { label: 'City', render: (h) => h.cityKey || '—' },
-            { label: 'Partner', render: (h) => h.vendorId?.businessName || '—' },
-            { label: 'Status', render: (h) => <StatusPill value={h.approvalStatus} /> },
-          ]} />
-        </Section>
+      <Panel title={`Paid bookings, last ${period}`} to="/admin/bookings">
+          <div className="h-[220px]"><ResponsiveContainer>
+            <BarChart data={points}>
+              {axes}
+              <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={36} />
+              <Tooltip />
+              <Bar dataKey="bookings" name="Bookings" fill="#142a43" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer></div>
+        </Panel>
+
+      <div className="grid grid-cols-2 gap-4 max-[1100px]:grid-cols-1">
+        <Panel title="Recent bookings" to="/admin/bookings">
+          <Table head={['Booking', 'Customer', 'Amount', 'Status']} rows={bookings && bookings.slice(0, 6)} render={(b) => [b.bookingNumber || '—', b.guest || '—', inr(b.totalAmount ?? 0), <StatusPill value={b.bookingStatus} />]} />
+        </Panel>
+        <Panel title="Recent transactions" to="/admin/payments">
+          <Table head={['Date', 'Method', 'Amount', 'Status']} rows={payments} render={(p) => [formatDate(p.createdAt), p.paymentMethod || '—', inr(p.amount ?? 0), <StatusPill value={p.status} />]} />
+        </Panel>
+        <Panel title="Pending KYC" to="/admin/vendors">
+          <Table head={['Business', 'Owner', 'Phone']} rows={kyc} render={(v) => [v.businessName || '—', v.ownerName || '—', v.businessMobile || '—']} />
+        </Panel>
+        <Panel title="Pending properties" to="/admin/hotels">
+          <Table head={['Property', 'City', 'Partner']} rows={hotels} render={(h) => [h.hotelName || '—', h.cityKey || '—', h.vendorId?.businessName || '—']} />
+        </Panel>
       </div>
     </section>
   );

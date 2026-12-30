@@ -33,8 +33,7 @@ export function VendorsPage() {
     } },
     { label: 'View bank', run: async (row) => {
       const b = await adminService.getVendorBank(row._id || row.id);
-      window.alert(`Account Holder: ${b.accountHolderName}\nBank: ${b.bankName}${b.branch ? ` (${b.branch})` : ''}\nAccount: ${b.accountNumber}\nIFSC: ${b.ifsc}${b.upiId ? `\nUPI: ${b.upiId}` : ''}${b.pan ? `\nPAN: ${b.pan}` : ''}`);
-      return false;
+      return { view: { businessName: row.businessName, bankDetails: { accountHolderName: b.accountHolderName, bankName: b.bankName, branch: b.branch, accountNumber: b.accountNumber, ifsc: b.ifsc, upiId: b.upiId, pan: b.pan } } };
     } },
     { label: 'Approve profile changes', disabled: (row) => !row.profileChangePending, run: async (row) => {
       const pending = await pendingProfileChange(row);
