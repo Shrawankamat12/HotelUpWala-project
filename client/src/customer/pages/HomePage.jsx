@@ -1,5 +1,5 @@
 import {
-  ArrowLeft, ArrowRight, Award, BadgePercent, Check, ChevronLeft, ChevronRight,
+  ArrowRight, Award, BadgePercent, Check, ChevronLeft, ChevronRight,
   Copy, CreditCard, Headphones, Mail, ShieldCheck, Tag,
 } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -402,14 +402,6 @@ export default function HomePage() {
 
         {heroSlides.length > 1 && (
           <div className="hero-slider-controls" role="group" aria-label="Hero image navigation">
-            <button
-              type="button"
-              className="hero-slider-arrow"
-              aria-label="Previous hero image"
-              onClick={() => setHeroIndex((index) => (index - 1 + heroSlides.length) % heroSlides.length)}
-            >
-              <ArrowLeft size={17} />
-            </button>
             {heroSlides.map((slide, index) => (
               <button
                 type="button"
@@ -420,14 +412,6 @@ export default function HomePage() {
                 onClick={() => setHeroIndex(index)}
               />
             ))}
-            <button
-              type="button"
-              className="hero-slider-arrow"
-              aria-label="Next hero image"
-              onClick={() => setHeroIndex((index) => (index + 1) % heroSlides.length)}
-            >
-              <ArrowRight size={17} />
-            </button>
           </div>
         )}
       </section>

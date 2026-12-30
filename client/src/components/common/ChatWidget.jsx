@@ -1,11 +1,34 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Headset, Send, X } from 'lucide-react';
+import { Mic, Send, Volume2, VolumeX, X } from 'lucide-react';
 import { customerApi } from '../../services/apiClient.js';
+import botIcon from '../../assets/myra-bot.webp';
 import './ChatWidget.css';
 
-const WELCOME = 'Hello! Welcome to HotelUpWala. How can I help you with your stay today?';
+const WELCOME = 'Hello! I am Myra from HotelUpWala. How can I help you with your stay today?';
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const NEAR = /near|around me|paas|pass me|नज़दीक|पास/i;
+
+// Asks the browser for the position only when the user wants nearby hotels.
+const getCoords = () => new Promise((resolve) => {
+  if (!navigator.geolocation) return resolve(undefined);
+  navigator.geolocation.getCurrentPosition(
+    ({ coords }) => resolve({ lat: coords.latitude, lng: coords.longitude }),
+    () => resolve(undefined),
+    { timeout: 8000, maximumAge: 300000 },
+  );
+});
+
+function speak(text) {
+  if (!window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const voice = new SpeechSynthesisUtterance(text);
+  voice.lang = 'en-IN';
+  window.speechSynthesis.speak(voice);
+}
+
 const SUGGESTIONS = [
+  'Hotels near me',
   'Hotels in Noida',
   'Hotels in Delhi',
   'Couple friendly hotels',
@@ -21,6 +44,32 @@ export default function ChatWidget() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const endRef = useRef(null);
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [listening, setListening] = useState(false);
+  const recRef = useRef(null);
+  const voiceRef = useRef(voiceOn);
+  voiceRef.current = voiceOn;
+
+  // Stop the microphone and speech when the widget unmounts.
+  useEffect(() => () => { recRef.current?.abort(); window.speechSynthesis?.cancel(); }, []);
+
+  function listen() {
+    if (listening) return recRef.current?.stop();
+    window.speechSynthesis?.cancel();
+    const rec = new Recognition();
+    rec.lang = 'en-IN';
+    rec.onresult = (e) => {
+      setVoiceOn(true);
+      voiceRef.current = true;
+      send({ preventDefault() {} }, e.results[0][0].transcript);
+    };
+    rec.onerror = () => setError('Could not hear you. Please allow the microphone or type your message.');
+    rec.onend = () => setListening(false);
+    recRef.current = rec;
+    setError('');
+    setListening(true);
+    rec.start();
+  }
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'nearest' });
@@ -37,9 +86,11 @@ export default function ChatWidget() {
     setError('');
     setBusy(true);
     try {
-      const { data } = await customerApi.post('/chat', { message, history }, { timeout: 60000 });
+      const coords = NEAR.test(message) ? await getCoords() : undefined;
+      const { data } = await customerApi.post('/chat', { message, history, coords }, { timeout: 60000 });
       const { reply, hotels } = data.data;
       setMessages((list) => [...list, { role: 'model', text: reply, hotels }]);
+      if (voiceRef.current) speak(reply);
     } catch (err) {
       // Drop the unanswered message so the history stays in user/model order.
       setMessages((list) => list.slice(0, -1));
@@ -52,25 +103,33 @@ export default function ChatWidget() {
 
   if (!open) {
     return (
-      <button type="button" className="huw-chat-toggle" onClick={() => setOpen(true)} aria-label="Open chat">
-        <span className="huw-chat-toggle-icon">
-          <Headset size={20} />
-        </span>
-        <span>Chat with us</span>
+      <button type="button" className="huw-chat-toggle" onClick={() => setOpen(true)} aria-label="Need help? Chat with Myra">
+        <span className="huw-chat-toggle-label">Need Help? <b>Chat with Myra</b></span>
+        <img src={botIcon} alt="" />
       </button>
     );
   }
 
   return (
-    <section className="huw-chat" aria-label="HotelUpWala assistant">
+    <section className="huw-chat" aria-label="Chat with Myra">
       <header className="huw-chat-head">
+        <img src={botIcon} alt="" />
         <div>
-          <strong>HotelUpWala Assistant</strong>
-          <small>AI support · hotel search</small>
+          <strong>Myra</strong>
+          <small>HotelUpWala AI assistant</small>
         </div>
-        <button type="button" onClick={() => setOpen(false)} aria-label="Close chat">
-          <X size={20} />
-        </button>
+        <span className="huw-chat-actions">
+          <button
+            type="button"
+            onClick={() => { window.speechSynthesis?.cancel(); setVoiceOn((v) => !v); }}
+            aria-label={voiceOn ? 'Turn voice replies off' : 'Turn voice replies on'}
+          >
+            {voiceOn ? <Volume2 size={18} /> : <VolumeX size={18} />}
+          </button>
+          <button type="button" onClick={() => { recRef.current?.abort(); window.speechSynthesis?.cancel(); setOpen(false); }} aria-label="Close chat">
+            <X size={19} />
+          </button>
+        </span>
       </header>
 
       <div className="huw-chat-body" aria-live="polite">
@@ -101,7 +160,8 @@ export default function ChatWidget() {
         <div ref={endRef} />
       </div>
 
-      <div className="huw-chat-chips">
+      {/* A full grid to start with, then one scrolling row once the chat begins. */}
+      <div className={`huw-chat-chips ${messages.length ? '' : 'start'}`}>
         {SUGGESTIONS.map((s) => (
           <button key={s} type="button" disabled={busy} onClick={(e) => send(e, s)}>{s}</button>
         ))}
@@ -115,6 +175,11 @@ export default function ChatWidget() {
           maxLength={500}
           aria-label="Message"
         />
+        {Recognition && (
+          <button type="button" onClick={listen} disabled={busy} className={`mic ${listening ? 'listening' : ''}`} aria-label={listening ? 'Stop listening' : 'Speak'}>
+            <Mic size={18} />
+          </button>
+        )}
         <button type="submit" disabled={busy || !text.trim()} aria-label="Send">
           <Send size={18} />
         </button>

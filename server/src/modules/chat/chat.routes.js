@@ -13,6 +13,7 @@ const body = z.object({
     role: z.enum(['user', 'model']),
     text: z.string().min(1).max(2000),
   })).max(10).default([]),
+  coords: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).optional(),
 });
 
 // Every message costs AI quota, so this is much stricter than the global limiter.

@@ -1,9 +1,9 @@
 import env from '../../config/env.js';
 import logger from '../../config/logger.js';
 import ApiError from '../../utils/ApiError.js';
-import { Faq } from '../../models/index.js';
+import { Faq, Hotel } from '../../models/index.js';
 import { todayIST, toISODate } from '../../utils/dates.js';
-import { searchHotels } from '../hotels/services/hotel.service.js';
+import { searchHotels, hotelCard } from '../hotels/services/hotel.service.js';
 import { searchQuery } from '../hotels/validators/hotel.validator.js';
 
 const UNAVAILABLE = 'Chat is busy right now. Please try again shortly, or reach us through the Contact page.';
@@ -17,6 +17,7 @@ const tools = [{
     parameters: {
       type: 'object',
       properties: {
+        nearMe: { type: 'boolean', description: 'true when the user wants hotels near their current position' },
         location: { type: 'string', description: 'Place exactly as asked, in English letters: city, area, sector, state or hotel name. Separate area and city with a comma, e.g. "Sector 62, Noida"' },
         checkIn: { type: 'string', description: 'YYYY-MM-DD' },
         checkOut: { type: 'string', description: 'YYYY-MM-DD' },
@@ -24,7 +25,6 @@ const tools = [{
         rooms: { type: 'integer', description: '1 or 2' },
         maxPrice: { type: 'number', description: 'Maximum price per night in INR' },
       },
-      required: ['location'],
     },
   },
 }];
@@ -35,9 +35,9 @@ async function faqText() {
   return faqs.map((f) => `Q: ${f.question}\nA: ${f.answer}`).join('\n').slice(0, 4000);
 }
 
-const systemPrompt = (faqs) => `You are the professional, polite support assistant of HotelUpWala, a hotel booking website. Today is ${toISODate(todayIST())} (India).
+const systemPrompt = (faqs) => `You are Myra, the professional, polite AI support assistant of HotelUpWala, a hotel booking website. Today is ${toISODate(todayIST())} (India).
 Always reply in clear, professional English, even if the user writes in Hindi or Hinglish. Use at most 3 short sentences in plain text without markdown.
-Call search_hotels for every question about hotels, prices, or whether we have hotels at a place. Never answer that from memory. Ask for the location if it is missing. Never invent hotels, prices or offers.
+Call search_hotels for every question about hotels, prices, or whether we have hotels at a place. Never answer that from memory. For "near me" or nearby requests set nearMe to true. Otherwise ask for the location if it is missing. Never invent hotels, prices or offers.
 Answer policy questions only from the FAQs below. If the answer is not there, say you are not sure and suggest the Contact page.
 You cannot book, cancel, refund or see bookings. Never ask for passwords, OTPs or card details. Only help with HotelUpWala and travel stays.
 FAQs:
@@ -51,6 +51,26 @@ function describe({ total, shown, location, dated, soldOut }) {
     ? 'The final amount is shown at checkout.'
     : 'These are starting prices. Share your dates to check availability.';
   return `Yes, we have ${total} hotel${total === 1 ? '' : 's'} in ${location}. ${note}`;
+}
+
+// Coordinates stay on our server; they are never sent to the AI provider.
+async function findNearby({ lat, lng }, maxPrice) {
+  const docs = await Hotel.find({
+    ...Hotel.publicFilter(),
+    ...(maxPrice > 0 && { startingPrice: { $lte: maxPrice } }),
+    location: { $near: { $geometry: { type: 'Point', coordinates: [lng, lat] }, $maxDistance: 50000 } },
+  }).limit(4).lean();
+  const hotels = docs.map((d) => {
+    const h = hotelCard(d);
+    return {
+      name: h.hotelName, locality: h.locality, city: h.city, pricePerNight: h.startingPrice,
+      rating: h.averageRating, freeCancellation: h.freeCancellation, image: h.image, link: `/hotels/${h.slug}`,
+    };
+  });
+  const reply = hotels.length
+    ? 'Here are the hotels closest to you, with starting prices.'
+    : 'Sorry, we do not have a listed hotel within 50 km of you. Please tell me a city or area.';
+  return { reply, hotels };
 }
 
 async function findHotels(rawArgs) {
@@ -122,7 +142,7 @@ async function callModel(messages) {
   return data.choices?.[0]?.message;
 }
 
-export async function chat({ message, history }) {
+export async function chat({ message, history, coords }) {
   if (!env.CHAT_API_KEY) throw ApiError.unavailable(UNAVAILABLE, 'CHAT_NOT_CONFIGURED');
 
   const answer = await callModel([
@@ -135,7 +155,12 @@ export async function chat({ message, history }) {
   if (call) {
     let args = null;
     try { args = JSON.parse(call.function.arguments); } catch { /* handled below */ }
-    if (args?.location) return findHotels(args);
+    if (args?.nearMe) {
+      if (coords) return findNearby(coords, args.maxPrice);
+      return { reply: 'Please allow location access, or tell me your city or area.', hotels: [] };
+    }
+    if (args?.location) { const { nearMe: _n, ...rest } = args; return findHotels(rest); }
+    return { reply: 'Which city or area are you looking in?', hotels: [] };
   }
   return { reply: answer?.content?.trim() || 'Sorry, I did not understand that. Could you please rephrase?', hotels: [] };
 }
