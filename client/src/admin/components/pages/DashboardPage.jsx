@@ -1,21 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowRight, Building2, CalendarCheck, CircleDollarSign, Clock, FileCheck2, Hotel, RefreshCw, Users, Wallet,
+  AlertTriangle, ArrowRight, Building2, CalendarCheck, CircleDollarSign, Clock, FileCheck2, Hotel, RefreshCw, Users,
 } from 'lucide-react';
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { adminService } from '../../../services/adminService.js';
-import { extractError, formatDate, formatDateTime, inr } from '../../../utils/format.js';
+import { extractError, formatDate, inr } from '../../../utils/format.js';
 import { getRows } from '../utils/adminUtils.js';
 import StatusPill from '../components/ui/StatusPill.jsx';
 import { AdminEmpty, AdminError, AdminLoading } from '../components/ui/AdminStates.jsx';
 
 const pick = (data, key) => key.split('.').reduce((result, part) => result?.[part], data) ?? null;
 const number = (value) => (value === null ? '—' : Number(value).toLocaleString('en-IN'));
-const SLICES = ['#142a43', '#fa8736', '#25835d', '#7969a9', '#ad4c4a', '#78889a'];
-const SLICE_CLASSES = ['bg-admin-ink', 'bg-admin-accent', 'bg-admin-success', 'bg-admin-purple', 'bg-admin-danger', 'bg-admin-muted'];
 
 function Kpi({ to, icon: Icon, label, value, hint, tone = 'neutral', attention }) {
   return (
@@ -57,12 +55,10 @@ function MiniTable({ columns, rows, empty, loading, failed }) {
 export default function AdminDashboardPage() {
   const [data, setData] = useState(null);
   const [bookings, setBookings] = useState([]);
-  const [vendors, setVendors] = useState([]);
   const [kycQueue, setKycQueue] = useState([]);
   const [hotelQueue, setHotelQueue] = useState([]);
   const [payments, setPayments] = useState([]);
   const [revenueSeries, setRevenueSeries] = useState([]);
-  const [auditItems, setAuditItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [secondaryLoading, setSecondaryLoading] = useState(true);
   const [error, setError] = useState('');
@@ -82,25 +78,22 @@ export default function AdminDashboardPage() {
     setSecondaryFailures([]);
     Promise.allSettled([
       adminService.listBookings({ page: 1, limit: 25 }, { signal: controller.signal }),
-      adminService.listVendors({ page: 1, limit: 5 }, { signal: controller.signal }),
+      null,
       adminService.listVendors({ page: 1, limit: 5, kycStatus: 'submitted' }, { signal: controller.signal }),
       adminService.listHotels({ page: 1, limit: 5, status: 'pending' }, { signal: controller.signal }),
       adminService.listPayments({ page: 1, limit: 5 }, { signal: controller.signal }),
       adminService.getReport('revenue', {}, { signal: controller.signal }),
-      adminService.listAuditLogs({ page: 1, limit: 6 }, { signal: controller.signal }),
     ]).then((results) => {
       if (controller.signal.aborted) return;
-      const [bookingsRes, vendorsRes, kycRes, hotelsRes, paymentsRes, revenueRes, auditRes] = results;
+      const [bookingsRes, , kycRes, hotelsRes, paymentsRes, revenueRes] = results;
       setSecondaryFailures(results.flatMap((result, index) => result.status === 'rejected' ? [index] : []));
       if (bookingsRes.status === 'fulfilled') setBookings(getRows(bookingsRes.value));
-      if (vendorsRes.status === 'fulfilled') setVendors(getRows(vendorsRes.value));
       if (kycRes.status === 'fulfilled') setKycQueue(getRows(kycRes.value));
       if (hotelsRes.status === 'fulfilled') setHotelQueue(getRows(hotelsRes.value));
       if (paymentsRes.status === 'fulfilled') setPayments(getRows(paymentsRes.value));
       if (revenueRes.status === 'fulfilled') {
         setRevenueSeries(Array.isArray(revenueRes.value?.rows) ? revenueRes.value.rows : getRows(revenueRes.value));
       }
-      if (auditRes.status === 'fulfilled') setAuditItems(getRows(auditRes.value));
       if (results.some((result) => result.status === 'rejected')) {
         setSecondaryError('Some dashboard sections could not be loaded. Try again to refresh them.');
       }
@@ -122,15 +115,6 @@ export default function AdminDashboardPage() {
     return () => activeController.current?.abort();
   }, [load, refresh]);
 
-  const statusMix = useMemo(() => {
-    const counts = bookings.reduce((acc, booking) => {
-      const key = String(booking.bookingStatus || 'unknown').replace(/_/g, ' ');
-      acc[key] = (acc[key] || 0) + 1;
-      return acc;
-    }, {});
-    return Object.entries(counts).map(([name, value]) => ({ name, value }));
-  }, [bookings]);
-
   const pendingVendors = pick(data, 'pendingVendors');
   const pendingHotels = pick(data, 'pendingHotelApprovals');
   const pendingPayouts = pick(data, 'pendingPayouts.count');
@@ -146,7 +130,7 @@ export default function AdminDashboardPage() {
   return (
     <section className="flex flex-col gap-4.5 min-w-0 [&_.error-state]:my-4 [&_.error-state]:mx-0 [&_.error-state]:p-5 [&_.error-state]:rounded-lg [&_.error-state]:bg-admin-white [&_.huw-card]:border-0 [&_.huw-card]:shadow-none max-[640px]:gap-3.5">
       <div className="[&>div:first-child]:min-w-0 [&_[data-tw-admin-eyebrow]+h1]:mt-0 flex items-end justify-between gap-4 flex-wrap [&_h1]:m-0 [&_h1]:text-admin-ink [&_h1]:text-2xl [&_h1]:font-[650] [&_h1]:tracking-[-.35px] [&_h1]:leading-[1.25] [&_p]:mt-0.5 [&_p]:mx-0 [&_p]:mb-0 [&_p]:max-w-[70ch] [&_p]:text-admin-muted [&_p]:text-[13px] max-[640px]:items-start max-[640px]:flex-col max-[640px]:gap-2.5">
-        <div><h1>Business overview</h1><p>Live totals from your marketplace. Figures come straight from the platform; nothing here is estimated.</p></div>
+        <div><h1>Dashboard</h1><p>Bookings, revenue and pending approvals.</p></div>
         <div className="flex items-center justify-end gap-2 flex-wrap max-[640px]:justify-start">
           <button className="min-h-[34px] inline-flex items-center justify-center gap-1.5 py-0 px-[13px] border border-transparent rounded-md text-[13px] font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 disabled:opacity-55 disabled:cursor-not-allowed [&.primary]:text-admin-white [&.primary]:bg-admin-ink [&.primary:hover:not(:disabled)]:bg-admin-ink-hover [&.secondary]:text-admin-text [&.secondary]:border-admin-border [&.secondary]:bg-admin-white [&.secondary:hover:not(:disabled)]:border-admin-border-strong [&.secondary:hover:not(:disabled)]:bg-admin-surface [&.danger]:text-admin-danger [&.danger]:border-admin-danger-border [&.danger]:bg-admin-danger-bg [&.danger-solid]:text-admin-white [&.danger-solid]:bg-admin-danger [&.danger-solid:hover:not(:disabled)]:bg-admin-danger-hover [&.success]:text-admin-success [&.success]:border-admin-success-border [&.success]:bg-admin-success-bg [&.wide]:w-full [&.wide]:min-h-[42px] secondary" onClick={() => setRefresh((k) => k + 1)} data-tw-admin-button="" ><RefreshCw size={15} /> Refresh</button>
         </div>
@@ -161,9 +145,6 @@ export default function AdminDashboardPage() {
         <Kpi to="/admin/hotels" icon={Hotel} label="Active properties" value={number(pick(data, 'activeProperties'))} hint={`${number(pick(data, 'totalHotels'))} listed in total`} tone="navy" />
         <Kpi to="/admin/vendors" icon={Building2} label="Registered partners" value={number(pick(data, 'totalVendors'))} hint={`${number(pick(data, 'approvedVendors'))} approved`} tone="navy" />
         <Kpi to="/admin/customers" icon={Users} label="Registered customers" value={number(pick(data, 'totalCustomers'))} tone="navy" />
-        <Kpi to="/admin/vendors" icon={FileCheck2} label="Pending partner reviews" value={number(pendingVendors)} hint="Applications and KYC" tone="amber" attention={Number(pendingVendors) > 0} />
-        <Kpi to="/admin/hotels" icon={Clock} label="Pending property approvals" value={number(pendingHotels)} tone="amber" attention={Number(pendingHotels) > 0} />
-        <Kpi to="/admin/payouts" icon={Wallet} label="Pending settlements" value={number(pendingPayouts)} hint={pick(data, 'pendingPayouts.amount') === null ? undefined : inr(pick(data, 'pendingPayouts.amount'))} tone="amber" attention={Number(pendingPayouts) > 0} />
       </div>
 
       <div className="grid grid-cols-[minmax(0,_2fr)_minmax(0,_1fr)] gap-4 max-[1200px]:grid-cols-1">
@@ -182,45 +163,6 @@ export default function AdminDashboardPage() {
               </AreaChart>
             </ResponsiveContainer></div>
           ) : <AdminEmpty title="No paid bookings yet" description="The revenue trend appears once bookings are paid." />}
-        </Section>
-
-        <Section title="Bookings per day" to="/admin/bookings">
-          {secondaryLoading ? <AdminLoading message="Loading bookings…" /> : secondaryFailures.includes(5) ? (
-            <AdminEmpty title="Booking activity could not be loaded" description="Try again to refresh this section." />
-          ) : revenueSeries.length ? (
-            <div className="w-full h-[260px]"><ResponsiveContainer>
-              <BarChart data={revenueSeries} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e8edf2" vertical={false} />
-                <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#78889a' }} tickLine={false} axisLine={false} minTickGap={24} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#78889a' }} tickLine={false} axisLine={false} />
-                <Tooltip />
-                <Bar dataKey="bookings" name="Paid bookings" fill="#142a43" radius={[3, 3, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer></div>
-          ) : <AdminEmpty title="No bookings to chart" />}
-        </Section>
-      </div>
-
-      <div className="grid grid-cols-[minmax(0,_1fr)_minmax(0,_2fr)] gap-4 max-[1200px]:grid-cols-1">
-        <Section title="Status of latest bookings" to="/admin/bookings">
-          {secondaryLoading ? <AdminLoading message="Loading bookings…" /> : secondaryFailures.includes(0) ? (
-            <AdminEmpty title="Booking status could not be loaded" description="Try again to refresh this section." />
-          ) : statusMix.length ? (
-            <div className="grid grid-cols-[170px_1fr] gap-[8px 16px] items-center [&>small]:col-span-full max-[640px]:grid-cols-1">
-              <div className="w-full h-[260px] h-[170px]"><ResponsiveContainer>
-                <PieChart>
-                  <Pie data={statusMix} dataKey="value" nameKey="name" innerRadius={42} outerRadius={70} paddingAngle={2}>
-                    {statusMix.map((entry, index) => <Cell key={entry.name} fill={SLICES[index % SLICES.length]} />)}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer></div>
-              <ul className="list-none m-0 p-0 flex flex-col gap-2 [&_li]:flex [&_li]:items-center [&_li]:gap-2 [&_li]:text-admin-text [&_li]:capitalize [&_li_i]:w-[9px] [&_li_i]:h-[9px] [&_li_i]:rounded-sm [&_li_strong]:ml-auto [&_li_strong]:text-admin-ink [&_li_strong]:tabular-nums">
-                {statusMix.map((entry, index) => <li key={entry.name}><i className={SLICE_CLASSES[index % SLICE_CLASSES.length]} />{entry.name}<strong>{entry.value}</strong></li>)}
-              </ul>
-              <small className="text-admin-muted">Based on the {bookings.length} most recent bookings.</small>
-            </div>
-          ) : <AdminEmpty title="No bookings yet" />}
         </Section>
 
         <Section title="Needs attention">
@@ -255,15 +197,6 @@ export default function AdminDashboardPage() {
             { label: 'Date', render: (p) => formatDate(p.createdAt) },
           ]} />
         </Section>
-        <Section title="Recent partner registrations" to="/admin/vendors">
-          <MiniTable loading={secondaryLoading} failed={secondaryFailures.includes(1)} empty="No partners registered yet." rows={vendors} columns={[
-            { label: 'Business', render: (v) => v.businessName || '—' },
-            { label: 'Owner', render: (v) => v.ownerName || '—' },
-            { label: 'KYC', render: (v) => <StatusPill value={v.kycStatus} /> },
-            { label: 'Status', render: (v) => <StatusPill value={v.approvalStatus} /> },
-            { label: 'Joined', render: (v) => formatDate(v.createdAt) },
-          ]} />
-        </Section>
         <Section title="Pending KYC applications" to="/admin/vendors">
           <MiniTable loading={secondaryLoading} failed={secondaryFailures.includes(2)} empty="No KYC submissions waiting." rows={kycQueue} columns={[
             { label: 'Business', render: (v) => v.businessName || '—' },
@@ -278,13 +211,6 @@ export default function AdminDashboardPage() {
             { label: 'City', render: (h) => h.cityKey || '—' },
             { label: 'Partner', render: (h) => h.vendorId?.businessName || '—' },
             { label: 'Status', render: (h) => <StatusPill value={h.approvalStatus} /> },
-          ]} />
-        </Section>
-        <Section title="Recent admin activity" to="/admin/audit" linkLabel="Activity log">
-          <MiniTable loading={secondaryLoading} failed={secondaryFailures.includes(6)} empty="No audit entries recorded yet." rows={auditItems} columns={[
-            { label: 'Action', render: (l) => l.action || '—' },
-            { label: 'Administrator', render: (l) => l.actorId?.name || 'System' },
-            { label: 'When', render: (l) => formatDateTime(l.createdAt) },
           ]} />
         </Section>
       </div>

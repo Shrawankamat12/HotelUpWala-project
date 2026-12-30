@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, ChevronRight, KeyRound, LogOut, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
+import { ChevronDown, KeyRound, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../../context/AuthContext.jsx';
 import { authApi } from '../../../services/authService.js';
 import { extractError } from '../../../utils/format.js';
 import AdminNotificationBell from '../components/AdminNotificationBell.jsx';
 import BrandMark from '../../../components/ui/BrandMark.jsx';
-import { adminNavigation, isNavItemActive, resolveNavContext } from '../utils/adminNavigation.js';
+import { adminNavigation, isNavItemActive, resolveNavContext, searchNavigation } from '../utils/adminNavigation.js';
 
 const STORAGE_KEY = 'huw-admin-sidebar-collapsed';
 const readCollapsed = () => {
@@ -20,7 +20,9 @@ export default function AdminLayout({ children }) {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
-  const [closedGroups, setClosedGroups] = useState({});
+  const [query, setQuery] = useState('');
+  const [picked, setPicked] = useState(0);
+  const searchRef = useRef(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
@@ -38,12 +40,9 @@ export default function AdminLayout({ children }) {
   );
 
   const context = resolveNavContext(location);
-  const activeGroupId = groups.find((group) => group.items.some((item) => isNavItemActive(item, location)))?.id
-    || groups.find((group) => group.title === context.group)?.id;
 
-  useEffect(() => { setMobileOpen(false); setMenuOpen(false); }, [location.pathname, location.search]);
+  useEffect(() => { setMobileOpen(false); setMenuOpen(false); setQuery(''); }, [location.pathname, location.search]);
   useEffect(() => { document.title = `${context.label} · HotelUpWala Admin`; }, [context.label]);
-  useEffect(() => { if (activeGroupId) setClosedGroups((current) => (current[activeGroupId] ? { ...current, [activeGroupId]: false } : current)); }, [activeGroupId]);
   useEffect(() => {
     try { window.localStorage.setItem(STORAGE_KEY, collapsed ? '1' : '0'); } catch { /* storage unavailable */ }
   }, [collapsed]);
@@ -55,6 +54,36 @@ export default function AdminLayout({ children }) {
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey); };
   }, [menuOpen]);
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const results = searchNavigation(groups, query);
+  const hrefOf = (item) => (item.search ? `${item.to}?${item.search}` : item.to);
+
+  function openResult(item) {
+    if (!item) return;
+    setQuery('');
+    searchRef.current?.blur();
+    navigate(hrefOf(item));
+  }
+
+  function onSearchKey(event) {
+    if (event.key === 'Escape') { setQuery(''); return; }
+    if (event.key === 'Enter') { openResult(results[picked]); return; }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    setPicked((current) => (current + step + results.length) % (results.length || 1));
+  }
 
   async function signOut() {
     await auth.logout();
@@ -84,77 +113,63 @@ export default function AdminLayout({ children }) {
   }
 
   const initial = (auth.user?.name || 'A').slice(0, 1).toUpperCase();
-  const mode = import.meta.env?.MODE;
-  const showEnv = mode && mode !== 'production';
   const railMode = collapsed && !mobileOpen;
 
   return (
-    <div className={`font-admin text-[13px] leading-normal text-admin-text tabular-nums antialiased min-h-screen flex bg-admin-surface [&_*]:box-border [&_*::before]:box-border [&_*::after]:box-border [&_button]:font-inherit [&_input]:font-inherit [&_select]:font-inherit [&_textarea]:font-inherit [&_a]:text-inherit [&_a]:no-underline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-admin-ink [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:rounded [&.is-collapsed_[data-tw-admin-sidebar]]:w-[68px] [&.is-collapsed_[data-tw-admin-sidebar]]:basis-[68px] [&.is-collapsed_[data-tw-admin-brand]]:justify-center [&.is-collapsed_[data-tw-admin-brand]]:p-0 [&.is-collapsed_[data-tw-admin-brand-copy]]:hidden [&.is-collapsed_[data-tw-admin-nav-group-toggle]]:hidden [&.is-collapsed_[data-tw-admin-nav-link]_span]:hidden [&.is-collapsed_[data-tw-admin-collapse]_span]:hidden [&.is-collapsed_[data-tw-admin-navigation]]:px-2.5 [&.is-collapsed_[data-tw-admin-nav-link]]:justify-center [&.is-collapsed_[data-tw-admin-nav-link]]:p-0 [&.is-collapsed_[data-tw-admin-nav-group]]:py-1.5 [&.is-collapsed_[data-tw-admin-nav-group]]:px-0 [&.is-collapsed_[data-tw-admin-collapse]]:justify-center [&.is-collapsed_[data-tw-admin-collapse]]:p-0 [&.is-collapsed_[data-tw-admin-nav-link].active::before]:-left-2.5 max-[900px]:[&.is-collapsed_[data-tw-admin-sidebar]]:w-[280px] max-[900px]:[&.is-collapsed_[data-tw-admin-sidebar]]:basis-[280px] max-[900px]:[&.is-collapsed_[data-tw-admin-brand]]:justify-start max-[900px]:[&.is-collapsed_[data-tw-admin-brand]]:py-0 max-[900px]:[&.is-collapsed_[data-tw-admin-brand]]:px-4 max-[900px]:[&.is-collapsed_[data-tw-admin-brand-copy]]:flex max-[900px]:[&.is-collapsed_[data-tw-admin-nav-group-toggle]]:flex max-[900px]:[&.is-collapsed_[data-tw-admin-nav-link]_span]:inline max-[900px]:[&.is-collapsed_[data-tw-admin-nav-link]]:justify-start max-[900px]:[&.is-collapsed_[data-tw-admin-nav-link]]:py-0 max-[900px]:[&.is-collapsed_[data-tw-admin-nav-link]]:px-2.5 ${collapsed ? 'is-collapsed' : ''}`}>
+    <div className={`font-admin text-[13px] leading-normal text-admin-text tabular-nums antialiased min-h-screen flex bg-admin-surface [&_*]:box-border [&_*::before]:box-border [&_*::after]:box-border [&_button]:font-inherit [&_input]:font-inherit [&_select]:font-inherit [&_textarea]:font-inherit [&_a]:text-inherit [&_a]:no-underline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-admin-ink [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:rounded`}>
       {mobileOpen && <button className="hidden max-[900px]:block max-[900px]:fixed max-[900px]:inset-0 max-[900px]:z-[79] max-[900px]:border-0 max-[900px]:bg-[rgb(16_24_40_/_48%)]" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
 
-      <aside className={`w-[248px] flex-[0_0_248px] h-screen sticky top-0 flex flex-col text-admin-white bg-admin-ink border-r border-admin-ink z-[80] transition-[width,flex-basis] duration-200 ease-in-out [&_[data-tw-admin-icon-button]]:text-admin-disabled [&_[data-tw-admin-icon-button]:hover:not(:disabled)]:text-admin-white [&_[data-tw-admin-icon-button]:hover:not(:disabled)]:bg-admin-white-8 [&_[data-tw-admin-icon-button].active]:text-admin-white [&_[data-tw-admin-icon-button].active]:bg-admin-white-8 max-[900px]:fixed max-[900px]:left-0 max-[900px]:top-0 max-[900px]:w-[280px] max-[900px]:basis-[280px] max-[900px]:-translate-x-full max-[900px]:transition max-[900px]:shadow-[0_12px_32px_rgb(16_24_40_/_16%),_0_2px_6px_rgb(16_24_40_/_8%)] max-[900px]:[&.mobile-open]:transform-none motion-reduce:animate-none motion-reduce:transition-none ${mobileOpen ? 'mobile-open' : ''}`} aria-label="Admin sidebar" data-tw-admin-sidebar="" >
-        <div className="h-14 flex-[0_0_56px] flex items-center gap-2.5 py-0 px-4 border-b border-admin-white-7" data-tw-admin-brand="" >
-          <BrandMark className="w-8 h-8 flex-[0_0_32px] object-contain" alt="" />
-          <span className="flex flex-col leading-[1.15] whitespace-nowrap [&_strong]:text-admin-white [&_strong]:text-[15px] [&_strong]:font-bold [&_strong]:tracking-[-.2px] [&_small]:text-admin-sidebar-subtle [&_small]:text-[11px] [&_small]:font-semibold [&_small]:tracking-[.2px]" data-tw-admin-brand-copy="" ><strong>HotelUpWala</strong><small>Admin</small></span>
-          <button className="w-[34px] h-[34px] inline-grid place-items-center shrink-0 border border-transparent rounded-md text-admin-muted bg-transparent cursor-pointer transition-colors duration-150 enabled:hover:text-admin-ink enabled:hover:bg-admin-surface [&.active]:text-admin-ink [&.active]:bg-admin-surface disabled:opacity-50 disabled:cursor-not-allowed hidden max-[900px]:inline-grid max-[900px]:ml-auto" aria-label="Close navigation" onClick={() => setMobileOpen(false)} data-tw-admin-icon-button="" ><X size={18} /></button>
+      <aside className={`${railMode ? 'w-[72px] basis-[72px]' : 'w-[256px] basis-[256px]'} shrink-0 h-screen sticky top-0 z-[80] flex flex-col bg-admin-ink text-admin-white transition-all duration-200 max-[900px]:fixed max-[900px]:left-0 ${mobileOpen ? '' : 'max-[900px]:-translate-x-full'}`} aria-label="Admin sidebar">
+        <div className="h-16 shrink-0 flex items-center gap-3 px-5 border-b border-admin-white-7">
+          <BrandMark className="w-8 h-8 shrink-0 object-contain" alt="" />
+          {!railMode && <strong className="text-[15px]">HotelUpWala</strong>}
+          {mobileOpen && <button type="button" className="ml-auto bg-transparent border-0 text-admin-white cursor-pointer" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={18} /></button>}
         </div>
-
-        <nav className="flex-1 overflow-y-auto pt-2 px-2.5 pb-3" aria-label="Admin navigation" data-tw-admin-navigation="" >
-          {groups.map((group) => {
-            const isClosed = !railMode && closedGroups[group.id] && group.id !== activeGroupId;
-            const single = group.items.length === 1;
-            return (
-              <section key={group.id} className="py-1 px-0 border-t border-admin-white-7 mt-1 pt-2 first:border-t-0 first:mt-0 first:pt-1" data-tw-admin-nav-group="" >
-                {!single && (
-                  <button type="button" className="w-full flex items-center justify-between pt-1 px-2 pb-1.5 border-0 bg-transparent text-admin-sidebar-muted text-[11.5px] font-semibold tracking-[.1px] cursor-pointer text-left hover:text-admin-white" aria-expanded={!isClosed} onClick={() => setClosedGroups((current) => ({ ...current, [group.id]: !current[group.id] }))} data-tw-admin-nav-group-toggle="" >
-                    <span>{group.title}</span>
-                    {isClosed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-                  </button>
-                )}
-                {(!isClosed || railMode) && (
-                  <div className="flex flex-col gap-px">
-                    {group.items.map((item) => {
-                      const Icon = item.icon;
-                      const active = isNavItemActive(item, location);
-                      return (
-                        <Link
-                          key={`${item.to}${item.search || ''}`}
-                          to={item.search ? `${item.to}?${item.search}` : item.to}
-                          className={`relative h-[34px] flex items-center gap-2.5 py-0 px-2.5 rounded-md text-admin-sidebar-text text-[13px] font-medium whitespace-nowrap transition-colors duration-150 [&_svg]:shrink-0 [&_svg]:text-admin-disabled hover:bg-admin-white-5 hover:text-admin-white [&:hover_svg]:text-admin-white [&.active]:bg-admin-accent-soft [&.active]:text-admin-accent-light [&.active]:font-semibold [&.active_svg]:text-admin-accent [&.active::before]:content-[''] [&.active::before]:absolute [&.active::before]:-left-2.5 [&.active::before]:top-[7px] [&.active::before]:bottom-[7px] [&.active::before]:w-1 [&.active::before]:rounded-r-[3px] [&.active::before]:bg-admin-accent${active ? ' active' : ''}`}
-                          aria-current={active ? 'page' : undefined}
-                          title={railMode ? item.label : undefined}
-                         data-tw-admin-nav-link="" >
-                          <Icon size={17} strokeWidth={1.8} />
-                          <span>{item.label}</span>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            );
-          })}
+        <nav className="flex-1 overflow-y-auto px-3 py-3" aria-label="Admin navigation">
+          {groups.map((group) => (
+            <section key={group.id} className="mb-4">
+              {railMode ? <div className="h-px mb-3 bg-admin-white-7" /> : <h2 className="m-0 mb-1 px-3 text-xs font-medium text-admin-sidebar-subtle">{group.title}</h2>}
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = isNavItemActive(item, location);
+                return (
+                  <Link key={hrefOf(item)} to={hrefOf(item)} aria-current={active ? 'page' : undefined} aria-label={item.label} title={railMode ? item.label : undefined}
+                    className={`h-9 mb-0.5 flex items-center gap-3 rounded-lg px-3 ${railMode ? 'justify-center' : ''} ${active ? 'bg-admin-white-8 font-semibold shadow-[inset_3px_0_0_#fa8736]' : 'opacity-75 hover:opacity-100 hover:bg-admin-white-8'}`}>
+                    <Icon size={17} strokeWidth={1.8} className="shrink-0" />
+                    {!railMode && <span className="truncate">{item.label}</span>}
+                  </Link>
+                );
+              })}
+            </section>
+          ))}
         </nav>
-
-        <button className="h-11 flex items-center gap-2 py-0 px-5 border-0 border-t border-admin-white-7 bg-transparent text-admin-disabled text-[12.5px] font-medium cursor-pointer hover:text-admin-white hover:bg-admin-white-5 max-[900px]:hidden" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : undefined} data-tw-admin-collapse="" >
-          {collapsed ? <PanelLeftOpen size={17} /> : <><PanelLeftClose size={17} /><span>Collapse</span></>}
-        </button>
       </aside>
 
       <div className="min-w-0 flex-1 flex flex-col">
-        <header className="h-14 sticky top-0 z-[60] flex items-center gap-2.5 py-0 px-6 bg-admin-white border-b border-admin-border max-[900px]:py-0 max-[900px]:px-3.5">
-          <button className="w-[34px] h-[34px] inline-grid place-items-center shrink-0 border border-transparent rounded-md text-admin-muted bg-transparent cursor-pointer transition-colors duration-150 enabled:hover:text-admin-ink enabled:hover:bg-admin-surface [&.active]:text-admin-ink [&.active]:bg-admin-surface disabled:opacity-50 disabled:cursor-not-allowed hidden max-[900px]:inline-grid" aria-label="Open navigation" onClick={() => setMobileOpen(true)} data-tw-admin-icon-button="" ><Menu size={20} /></button>
-          <button className="w-[34px] h-[34px] inline-grid place-items-center shrink-0 border border-transparent rounded-md text-admin-muted bg-transparent cursor-pointer transition-colors duration-150 enabled:hover:text-admin-ink enabled:hover:bg-admin-surface [&.active]:text-admin-ink [&.active]:bg-admin-surface disabled:opacity-50 disabled:cursor-not-allowed text-admin-muted max-[900px]:hidden" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed((value) => !value)} data-tw-admin-icon-button="" >
+        <header className="h-16 shrink-0 sticky top-0 z-[60] flex items-center gap-3 px-5 bg-admin-white border-b border-admin-border-muted">
+          <button type="button" className="hidden max-[900px]:grid w-9 h-9 shrink-0 place-items-center bg-transparent border-0 cursor-pointer" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={20} /></button>
+          <button type="button" className="grid max-[900px]:hidden w-9 h-9 shrink-0 place-items-center bg-transparent border-0 rounded-lg cursor-pointer hover:bg-admin-surface" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed((value) => !value)}>
             {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
           </button>
-          <nav className="min-w-0 flex items-center gap-1.5 text-admin-muted text-[13px] whitespace-nowrap overflow-hidden [&_a:hover]:text-admin-ink [&_svg]:shrink-0 [&_svg]:text-admin-subtle [&_strong]:text-admin-ink [&_strong]:font-semibold [&_strong]:overflow-hidden [&_strong]:text-ellipsis max-[640px]:[&>a]:hidden max-[640px]:[&>span]:hidden max-[640px]:[&>svg]:hidden" aria-label="Breadcrumb">
-            <Link to="/admin">HotelUpWala</Link>
-            {context.group !== 'Overview' && <><ChevronRight size={13} /><span>{context.group}</span></>}
-            <ChevronRight size={13} />
-            <strong aria-current="page">{context.label}</strong>
-          </nav>
+          <div className="relative flex-1 max-w-[460px]">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-admin-muted" />
+            <input ref={searchRef} type="search" value={query} placeholder="Search pages (Ctrl+K)" aria-label="Search admin pages"
+              onChange={(e) => { setQuery(e.target.value); setPicked(0); }} onKeyDown={onSearchKey} onBlur={() => setQuery('')}
+              className="w-full h-10 pl-9 pr-3 rounded-lg border border-solid border-admin-border-muted bg-admin-surface outline-none focus:bg-admin-white focus:border-admin-ink" />
+            {query.trim() && (
+              <ul className="absolute left-0 right-0 top-11 m-0 p-1 list-none max-h-80 overflow-y-auto rounded-lg border border-solid border-admin-border-muted bg-admin-white shadow-lg">
+                {results.map((item, index) => (
+                  <li key={hrefOf(item)}>
+                    <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => openResult(item)} className={`w-full flex justify-between gap-3 px-3 py-2 rounded-md border-0 cursor-pointer text-left ${index === picked ? 'bg-admin-surface' : 'bg-transparent'}`}>
+                      <span>{item.label}</span><small className="text-admin-muted">{item.group}</small>
+                    </button>
+                  </li>
+                ))}
+                {!results.length && <li className="px-3 py-2 text-admin-muted">No page matches “{query}”.</li>}
+              </ul>
+            )}
+          </div>
           <div className="ml-auto flex items-center gap-2">
-            {showEnv && <span className="py-0.5 px-2 border border-admin-border rounded-full text-admin-warning bg-admin-warning-bg text-[11.5px] font-semibold capitalize" title="Vite build mode">{mode}</span>}
             <AdminNotificationBell />
             <div className="relative" ref={profileRef}>
               <button type="button" className="flex items-center gap-[9px] py-1.5 pr-2 pl-1.5 border border-transparent rounded-full bg-transparent text-admin-muted cursor-pointer hover:bg-admin-surface [&[aria-expanded='true']]:bg-admin-surface max-[900px]:[&>svg]:hidden max-[900px]:p-0.5" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}>

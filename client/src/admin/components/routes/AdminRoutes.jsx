@@ -3,7 +3,6 @@ import AdminLoginPage from '../pages/AdminLoginPage.jsx';
 import { AuditPage } from '../pages/AuditPage.jsx';
 import { AdminsPage } from '../pages/AdminsPage.jsx';
 import { BookingsPage } from '../pages/BookingsPage.jsx';
-import { CoveragePage } from '../pages/CoveragePage.jsx';
 import { CataloguePage } from '../pages/CataloguePage.jsx';
 import { CouponsPage } from '../pages/CouponsPage.jsx';
 import { CustomersPage } from '../pages/CustomersPage.jsx';
@@ -49,7 +48,6 @@ const AdminRoutes = [
       { path: 'reports', element: <ReportsPage /> },
       { path: 'inventory', element: <InventoryMonitorPage /> },
       { path: 'ota', element: <OTAPage /> },
-      { path: 'coverage', element: <CoveragePage /> },
       { path: 'google-hotels', element: <GoogleHotelsPage /> },
     ],
   },

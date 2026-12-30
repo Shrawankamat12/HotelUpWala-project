@@ -1,5 +1,5 @@
 import {
-  Activity, BadgeCheck, Banknote, BarChart3, Building2, CalendarRange, ClipboardList, CreditCard,
+  Activity, Banknote, BarChart3, Building2, CalendarRange, ClipboardList, CreditCard,
   FileText, Hotel, LayoutDashboard, LifeBuoy, Layers, MessageSquare, Network, PanelsTopLeft,
   Settings, ShieldCheck, TicketPercent, Users, Wallet, ListChecks,
 } from 'lucide-react';
@@ -19,16 +19,16 @@ export const adminNavigation = [
   },
   {
     id: 'partners',
-    title: 'Partner management',
+    title: 'Partners',
     items: [
       { to: '/admin/vendors', label: 'Partners & KYC', icon: Building2, perm: 'vendors.view' },
     ],
   },
   {
     id: 'properties',
-    title: 'Property management',
+    title: 'Properties',
     items: [
-      { to: '/admin/hotels', label: 'Properties & approvals', icon: Hotel, perm: 'hotels.view' },
+      { to: '/admin/hotels', label: 'All properties', icon: Hotel, perm: 'hotels.view' },
       { to: '/admin/catalogue', search: 'resource=categories', label: 'Categories', icon: Layers, perm: 'content.manage' },
       { to: '/admin/catalogue', search: 'resource=propertyTypes', label: 'Property types', icon: Layers, perm: 'content.manage' },
       { to: '/admin/catalogue', search: 'resource=amenities', label: 'Amenities', icon: ListChecks, perm: 'content.manage' },
@@ -37,7 +37,7 @@ export const adminNavigation = [
   },
   {
     id: 'bookings',
-    title: 'Bookings & customers',
+    title: 'Bookings',
     items: [
       { to: '/admin/bookings', label: 'Bookings', icon: ClipboardList, perm: 'bookings.view' },
       { to: '/admin/customers', label: 'Customers', icon: Users, perm: 'customers.view' },
@@ -46,16 +46,16 @@ export const adminNavigation = [
   },
   {
     id: 'finance',
-    title: 'Finance & payments',
+    title: 'Finance',
     items: [
       { to: '/admin/payments', label: 'Payments & refunds', icon: CreditCard, perm: 'payments.view' },
-      { to: '/admin/payouts', label: 'Vendor settlements', icon: Wallet, perm: 'payouts.manage' },
+      { to: '/admin/payouts', label: 'Settlements', icon: Wallet, perm: 'payouts.manage' },
       { to: '/admin/ledger', label: 'Vendor ledger', icon: Banknote, perm: 'payouts.manage' },
     ],
   },
   {
     id: 'inventory',
-    title: 'Inventory & distribution',
+    title: 'Distribution',
     items: [
       { to: '/admin/inventory', label: 'Inventory monitor', icon: CalendarRange, perm: 'hotels.view' },
       { to: '/admin/ota', label: 'OTA & channels', icon: Network, perm: 'settings.manage' },
@@ -64,7 +64,7 @@ export const adminNavigation = [
   },
   {
     id: 'marketing',
-    title: 'Marketing & content',
+    title: 'Marketing',
     items: [
       { to: '/admin/coupons', label: 'Coupons', icon: TicketPercent, perm: 'coupons.manage' },
       { to: '/admin/homepage', label: 'Homepage', icon: PanelsTopLeft, perm: 'content.manage' },
@@ -77,7 +77,7 @@ export const adminNavigation = [
   },
   {
     id: 'reports',
-    title: 'Reports & analytics',
+    title: 'Insights',
     items: [
       { to: '/admin/reports', label: 'Reports', icon: BarChart3, perm: 'reports.view' },
     ],
@@ -89,7 +89,6 @@ export const adminNavigation = [
       { to: '/admin/admins', label: 'Administrators', icon: ShieldCheck, perm: 'admins.manage' },
       { to: '/admin/audit', label: 'Activity log', icon: Activity, perm: 'audit.view' },
       { to: '/admin/settings', label: 'Platform settings', icon: Settings, perm: 'settings.manage' },
-      { to: '/admin/coverage', label: 'Module coverage', icon: BadgeCheck, perm: null },
     ],
   },
 ];
@@ -119,4 +118,12 @@ export function resolveNavContext(location) {
   if (match) return { group: match.group, label: match.label };
   const loose = flat.find((item) => location.pathname.startsWith(item.to) && item.to !== '/admin');
   return loose ? { group: loose.group, label: loose.label } : { group: 'Overview', label: 'Dashboard' };
+}
+
+export function searchNavigation(groups, query) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [];
+  return groups
+    .flatMap((group) => group.items.map((item) => ({ ...item, group: group.title })))
+    .filter((item) => `${item.label} ${item.group}`.toLowerCase().includes(needle));
 }
