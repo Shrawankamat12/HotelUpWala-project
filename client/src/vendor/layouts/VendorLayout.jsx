@@ -28,7 +28,6 @@ import {
   Percent,
   Plus,
   ReceiptText,
-  Search,
   Settings,
   ShieldCheck,
   Star,
@@ -45,6 +44,7 @@ import { engagementService } from '../../services/engagementService.js';
 import { vendorService } from '../../services/vendorService.js';
 import { extractError } from '../../utils/format.js';
 import BrandMark from '../../components/ui/BrandMark.jsx';
+import VendorSearch from '../components/VendorSearch.jsx';
 import '../../styles/vendor/layout.css';
 
 const navigationGroups = [
@@ -386,7 +386,7 @@ export default function VendorLayout() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [properties, setProperties] = useState([]);
-  const [propertiesLoading, setPropertiesLoading] = useState(true);
+  const [, setPropertiesLoading] = useState(true);
   const profileRef = useRef(null);
   const propertyId = searchParams.get('propertyId') || '';
 
@@ -460,7 +460,6 @@ export default function VendorLayout() {
   const accountName = user.name || vendor.ownerName || displayName;
   const accountEmail = user.email || vendor.email || '';
   const routeContext = getRouteContext(location.pathname, location.search);
-  const activeNavigation = matchNavItem(location.pathname, location.search);
   const activeSection = matchNavSection(location.pathname, location.search);
   const routeTitle = routeContext.title;
   const routeBreadcrumb = routeContext.breadcrumb;
@@ -561,30 +560,13 @@ export default function VendorLayout() {
             <strong>{routeTitle}</strong>
           </div>
           <div className="vendor-topbar-tools">
-            <label className="vendor-property-select">
-              <Building2 size={15} />
-              <span className="vendor-visually-hidden">Property selector</span>
-              <select value={propertyId} onChange={(event) => setPropertyFilter(event.target.value)} disabled={propertiesLoading}>
-                <option value="">All Properties</option>
-                {properties.map((property) => (
-                  <option key={property.id || property._id} value={property.id || property._id}>
-                    {property.hotelName || property.name || 'Property'}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="vendor-quick-nav">
-              <Search size={15} />
-              <span className="vendor-visually-hidden">Quick navigation</span>
-              <select value={activeNavigation?.to || location.pathname} onChange={(event) => quickNavigate(event.target.value)}>
-                <option value={location.pathname}>Quick navigation</option>
-                {navigationGroups.map((group) => (
-                  <optgroup key={group.label} label={group.label}>
-                    {group.items.map((item) => <option key={item.to} value={item.to}>{item.label}</option>)}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
+            <VendorSearch
+              pages={navItems}
+              properties={properties}
+              propertyId={propertyId}
+              onPage={quickNavigate}
+              onProperty={setPropertyFilter}
+            />
           </div>
           <div className="vendor-topbar-actions">
             <Link to="/vendor/notifications" className="vendor-icon-button vendor-notify" aria-label="Notifications">
