@@ -1,0 +1,29 @@
+/* Screen-size fixes. Imported last from index.css. */
+
+/* Use the full width on laptop, desktop and MacBook screens */
+.wrap, .wrap.detail-page, .pol-body, .faq-body { max-width: 2200px; }
+body .vendor-content, body .partner-dashboard { max-width: 2200px; }
+#admin-main { max-width: 2200px; }
+
+@media (min-width: 1280px) {
+  .wrap, .pol-body, .faq-body { padding-inline: clamp(24px, 2.5vw, 48px); }
+  .hero-slider-controls { right: max(24px, calc((100vw - 2200px) / 2 + 48px)); }
+}
+
+/* Large desktops: more cards per row instead of very wide cards */
+@media (min-width: 1700px) {
+  .listing-results .hotel-grid,
+  .listing-results .hotel-grid.listing-grid,
+  .hotel-grid.huw-popular-grid:not(.single-hotel) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+/* Never let media or wide content push the page sideways */
+img, video, iframe { max-width: 100%; }
+
+/* Phones: 16px inputs stop iPhone Safari from zooming on focus */
+@media (max-width: 640px) {
+  input:not([type='checkbox']):not([type='radio']), select, textarea { font-size: 16px !important; }
+  h1, h2, h3, p, a { overflow-wrap: break-word; }
+}
