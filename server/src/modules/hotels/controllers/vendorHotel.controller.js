@@ -260,7 +260,8 @@ export const deleteImage = asyncHandler(async (req, res) => {
 export const arrangeImages = asyncHandler(async (req, res) => {
   const h = await ownedHotel(req, req.valid.params.id);
   assertEditableListing(h);
-  const { order, primaryImageId } = req.valid.body;
+  const { order, primaryImageId, categories } = req.valid.body;
+  for (const [id, category] of Object.entries(categories || {})) { const im = h.images.id(id); if (im) im.category = category; }
   if (order) order.forEach((id, i) => { const im = h.images.id(id); if (im) im.order = i; });
   if (primaryImageId) { if (!h.images.id(primaryImageId)) throw ApiError.notFound('Image not found'); h.images.forEach((im) => { im.isPrimary = String(im._id) === primaryImageId; }); }
   h.images.sort((a, b) => a.order - b.order);
@@ -275,7 +276,8 @@ export const submitForApproval = asyncHandler(async (req, res) => {
   if (!h.description || h.description.length < 50) missing.push('description (min 50 characters)');
   if (h.images.length < 3) missing.push('at least 3 images');
   if (!(await Room.exists({ hotelId: h._id, active: true, deletedAt: null }))) missing.push('at least one active room type');
-  if (typeof h.latitude !== 'number') missing.push('map location (latitude/longitude)');
+  if (typeof h.latitude !== 'number' || typeof h.longitude !== 'number') missing.push('map location (latitude/longitude)');
+  if (!h.postalCode?.trim()) missing.push('PIN code');
   const latestPolicy = h.privacyPolicyVersions[h.privacyPolicyVersions.length - 1];
   const hasPolicyForSubmission = Boolean(
     (h.privacyPolicyDraft && h.privacyPolicyDraft.trim().length >= 20)

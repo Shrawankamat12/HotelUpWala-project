@@ -139,3 +139,12 @@ export const logs = asyncHandler(async (req, res) => {
   ]);
   paginated(res, items, { page, limit, total });
 });
+
+/** Hotel List XML for mapped and eligible hotels. Download only; nothing is sent to Google. */
+export const hotelList = asyncHandler(async (req, res) => {
+  const [list, mappings] = await Promise.all([g.evaluateHotels(), GooglePropertyMapping.find().lean()]);
+  const ids = new Map(mappings.map((m) => [String(m.hotelId), m.googleHotelId]));
+  const items = list.filter((x) => x.eligible && ids.has(String(x.hotel._id)))
+    .map((x) => ({ hotel: x.hotel, googleHotelId: ids.get(String(x.hotel._id)) }));
+  res.type('application/xml').send(g.hotelListXml(items));
+});

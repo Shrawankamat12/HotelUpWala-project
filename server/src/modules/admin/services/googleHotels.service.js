@@ -90,7 +90,30 @@ export async function buildAri(mapping, rooms, days = WINDOW_DAYS) {
 }
 
 /** Existing customer hotel page; it already reads these query parameters. */
-export function landingUrl(slug, { checkIn, checkOut, adults = 2, children = 0, rooms = 1 } = {}) {
-  const q = new URLSearchParams(Object.entries({ checkIn, checkOut, adults, children, rooms }).filter(([, v]) => v !== undefined));
+export function landingUrl(slug, { checkIn, checkOut, adults = 2, children = 0, rooms = 1, roomId } = {}) {
+  const q = new URLSearchParams(Object.entries({ checkIn, checkOut, adults, children, rooms, roomId }).filter(([, v]) => v !== undefined));
   return `${SITE_ORIGIN}/hotels/${encodeURIComponent(slug)}?${q}`;
+}
+
+const xml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+
+/** Google Hotel List feed. items: [{ hotel, googleHotelId }] */
+export function hotelListXml(items) {
+  const part = (name, value) => (value ? `      <component name="${name}">${xml(value)}</component>\n` : '');
+  const listings = items.map(({ hotel: h, googleHotelId }) => `  <listing>
+    <id>${xml(googleHotelId)}</id>
+    <name>${xml(h.hotelName)}</name>
+    <address format="simple">
+${part('addr1', h.address?.line1)}${part('addr2', h.address?.line2)}${part('city', h.city)}${part('province', h.state)}${part('postal_code', h.postalCode)}    </address>
+    <country>IN</country>
+    <latitude>${h.latitude}</latitude>
+    <longitude>${h.longitude}</longitude>
+${h.contact?.phone ? `    <phone type="main">${xml(h.contact.phone)}</phone>\n` : ''}    <category>${xml(h.propertyType || 'hotel')}</category>
+  </listing>
+`).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<listings xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.gstatic.com/localfeed/local_feed.xsd">
+  <language>en</language>
+${listings}</listings>
+`;
 }

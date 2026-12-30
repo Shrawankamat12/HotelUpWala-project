@@ -156,7 +156,7 @@ describe('Property approval workflow and public visibility', () => {
   it('vendor submit-for-approval validates completeness, then admin approves', async () => {
     const v = await makeVendor(); const a = await makeAdmin();
     const cat = await ensureCategory('Luxury');
-    const h = (await api().post('/api/v1/vendor/hotels').set(bearer(v.token)).send({ hotelName: 'Lakeview Inn', category: String(cat._id), address: { line1: '5 Lake Rd' }, city: 'Udaipur', state: 'Rajasthan', starRating: 4, description: 'A very comfortable lakeside property with great views and warm hospitality for families.', latitude: 24.5, longitude: 73.7, privacyPolicyDraft: 'We collect guest details only to manage reservations and support the stay.' })).body.data;
+    const h = (await api().post('/api/v1/vendor/hotels').set(bearer(v.token)).send({ hotelName: 'Lakeview Inn', category: String(cat._id), address: { line1: '5 Lake Rd' }, city: 'Udaipur', state: 'Rajasthan', starRating: 4, description: 'A very comfortable lakeside property with great views and warm hospitality for families.', latitude: 24.5, longitude: 73.7, postalCode: '313001', privacyPolicyDraft: 'We collect guest details only to manage reservations and support the stay.' })).body.data;
     const early = await api().post(`/api/v1/vendor/hotels/${h._id}/submit`).set(bearer(v.token));
     expect(early.status).toBe(422); expect(early.body.error.details.missing.length).toBe(2);        // images + room
     for (let i = 0; i < 3; i += 1) await api().post(`/api/v1/vendor/hotels/${h._id}/images`).set(bearer(v.token)).attach('images', i % 2 ? png : jpg, { filename: `a${i}.${i % 2 ? 'png' : 'jpg'}`, contentType: i % 2 ? 'image/png' : 'image/jpeg' });
@@ -187,7 +187,7 @@ describe('Property approval workflow and public visibility', () => {
       starRating: 4,
       description: 'A comfortable property with a garden, attentive staff, and convenient transport nearby.',
       latitude: 19.1,
-      longitude: 72.8,
+      longitude: 72.8, postalCode: '560001',
       privacyPolicyDraft: policyV1,
     };
     const created = await api().post('/api/v1/vendor/hotels').set(bearer(vendor.token)).send(body);

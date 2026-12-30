@@ -28,5 +28,6 @@ r.put(`${base}/properties/:id/mapping`, ...guard, validate({ params: idParam, bo
 r.delete(`${base}/properties/:id/mapping`, ...guard, validate({ params: idParam }), c.removeMapping);
 r.get(`${base}/properties/:id/ari`, ...guard, validate({ params: idParam }), c.ari);
 r.post(`${base}/dry-run`, ...guard, c.dryRun);
+r.get(`${base}/hotel-list.xml`, ...guard, c.hotelList);
 r.get(`${base}/logs`, ...guard, validate({ query: pageQuery.extend({ status: z.enum(['passed', 'failed']).optional() }) }), c.logs);
 export default r;
